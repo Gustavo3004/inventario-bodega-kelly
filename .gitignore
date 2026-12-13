@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Dependencias y compilados (Frontend / Angular y Backend / Java)
 node_modules/
 dist/
@@ -12,3 +13,11 @@ build/
 *.log
 .idea/
 .vscode/
+=======
+node_modules/
+.angular/
+.idea/
+.vscode/
+.DS_Store
+.env
+>>>>>>> 0ce8b48be74c5f61b0ff12e62dce5db5cff22a93
