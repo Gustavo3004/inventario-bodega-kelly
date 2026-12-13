@@ -1,0 +1,163 @@
+<div class="traz-shell">
+  <header class="traz-topbar">
+    <a class="traz-volver" href="/inicio">
+      <i class="bi bi-arrow-left"></i>
+      <span>Inicio</span>
+    </a>
+    <h1 class="traz-titulo">TRAZABILIDAD</h1>
+  </header>
+
+  <main class="traz-contenido">
+    <div class="traz-cabecera">
+      <div>
+        <span class="traz-kicker">Auditoría interna · Solo ADMIN</span>
+        <h2 class="traz-subtitulo">Registro por usuario y rol</h2>
+      </div>
+
+      <div class="traz-filtro">
+        <label for="fechaTrazabilidad" class="traz-label">Fecha</label>
+        <input
+          id="fechaTrazabilidad"
+          type="date"
+          class="traz-input-fecha"
+          [(ngModel)]="fechaSeleccionada"
+          (change)="cargarTrazabilidad()"
+        />
+        <button type="button" class="traz-btn" (click)="cargarTrazabilidad()">
+          <i class="bi bi-arrow-clockwise"></i>
+          <span>Actualizar</span>
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="!cargando() && !errorMensaje()" class="traz-resumen-grid traz-resumen-grid-4">
+      <div class="traz-card">
+        <span class="traz-card-label">Ventas del día</span>
+        <strong class="traz-card-valor">{{ ventas().length }}</strong>
+      </div>
+      <div class="traz-card">
+        <span class="traz-card-label">Movimientos de fiado</span>
+        <strong class="traz-card-valor">{{ movimientosFiado().length }}</strong>
+      </div>
+      <div class="traz-card">
+        <span class="traz-card-label">Compras a proveedores</span>
+        <strong class="traz-card-valor">{{ comprasProveedores().length }}</strong>
+      </div>
+      <div class="traz-card">
+        <span class="traz-card-label">Fecha consultada</span>
+        <strong class="traz-card-valor traz-card-fecha">{{ fechaSeleccionada }}</strong>
+      </div>
+    </div>
+
+    <div *ngIf="cargando()" class="traz-estado">Cargando registros...</div>
+    <div *ngIf="!cargando() && errorMensaje()" class="traz-error">{{ errorMensaje() }}</div>
+
+    <section *ngIf="!cargando() && !errorMensaje()" class="traz-seccion">
+      <div class="traz-bloque-header">
+        <h3 class="traz-bloque-titulo">Ventas registradas ({{ ventas().length }})</h3>
+      </div>
+
+      <div class="traz-tabla-wrap" *ngIf="ventas().length > 0; else sinVentas">
+        <table class="traz-tabla">
+          <thead>
+            <tr>
+              <th>Hora</th>
+              <th>Método</th>
+              <th>Cliente</th>
+              <th>Total</th>
+              <th>Registrado por</th>
+              <th>Rol</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let v of ventas()">
+              <td class="traz-mono">{{ v.fecha | date:'HH:mm' }}</td>
+              <td><span class="traz-pill">{{ v.metodoPago }}</span></td>
+              <td>{{ v.clienteFiado || '—' }}</td>
+              <td class="traz-monto">S/ {{ v.total | number:'1.2-2' }}</td>
+              <td>{{ v.registradoPor }}</td>
+              <td><span class="traz-badge">{{ v.rolRegistrador }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ng-template #sinVentas>
+        <div class="traz-vacio-box">No hay ventas registradas en esta fecha.</div>
+      </ng-template>
+    </section>
+
+    <section *ngIf="!cargando() && !errorMensaje()" class="traz-seccion">
+      <div class="traz-bloque-header">
+        <h3 class="traz-bloque-titulo">Movimientos de fiado ({{ movimientosFiado().length }})</h3>
+      </div>
+
+      <div class="traz-tabla-wrap" *ngIf="movimientosFiado().length > 0; else sinMovs">
+        <table class="traz-tabla">
+          <thead>
+            <tr>
+              <th>Hora</th>
+              <th>Tipo</th>
+              <th>Cliente</th>
+              <th>Monto</th>
+              <th>Detalle</th>
+              <th>Registrado por</th>
+              <th>Rol</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let m of movimientosFiado()">
+              <td class="traz-mono">{{ m.fecha | date:'HH:mm' }}</td>
+              <td>
+                <span
+                  class="traz-pill"
+                  [class.traz-tipo-abono]="m.tipo === 'ABONO'"
+                  [class.traz-tipo-cargo]="m.tipo === 'CARGO'"
+                >
+                  {{ m.tipo }}
+                </span>
+              </td>
+              <td>{{ m.cliente }}</td>
+              <td class="traz-monto">S/ {{ m.monto | number:'1.2-2' }}</td>
+              <td>{{ m.nota || '—' }}</td>
+              <td>{{ m.registradoPor }}</td>
+              <td><span class="traz-badge">{{ m.rolRegistrador }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ng-template #sinMovs>
+        <div class="traz-vacio-box">No hay movimientos de fiado en esta fecha.</div>
+      </ng-template>
+    </section>
+
+    <section *ngIf="!cargando() && !errorMensaje()" class="traz-seccion">
+      <div class="traz-bloque-header">
+        <h3 class="traz-bloque-titulo">Compras a proveedores ({{ comprasProveedores().length }})</h3>
+      </div>
+
+      <div class="traz-tabla-wrap" *ngIf="comprasProveedores().length > 0; else sinComprasProv">
+        <table class="traz-tabla">
+          <thead>
+            <tr>
+              <th>Boleta</th>
+              <th>Proveedor</th>
+              <th>Productos</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let cp of comprasProveedores()">
+              <td class="traz-mono">{{ cp.nota || ('Boleta N.' + (cp.numeroBoleta || cp.id)) }}</td>
+              <td>{{ cp.mayorista || 'Mayorista general' }}</td>
+              <td>{{ resumenItemsCompra(cp) }}</td>
+              <td class="traz-monto">S/ {{ cp.total | number:'1.2-2' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ng-template #sinComprasProv>
+        <div class="traz-vacio-box">No hay compras a proveedores registradas en esta fecha.</div>
+      </ng-template>
+    </section>
+  </main>
+</div>

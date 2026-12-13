@@ -1,0 +1,521 @@
+<div class="inv-page">
+  <div class="inv-header">
+    <div>
+      <span class="inv-kicker">Bodega Kelly · Catálogo</span>
+      <h4 class="inv-titulo mb-0">Inventario</h4>
+    </div>
+    <button *ngIf="esAdmin" type="button" class="btn-nuevo" (click)="abrirModalNuevo()">
+      <i class="bi bi-plus-lg"></i>
+      <span>Nuevo Producto</span>
+    </button>
+  </div>
+
+  <!-- Buscador y filtro por categoría -->
+  <div class="filtros-bar">
+    <div class="buscador-wrap">
+      <input
+        type="text"
+        class="form-control inv-input buscador-input"
+        [(ngModel)]="filtroTexto"
+        (ngModelChange)="cdr.detectChanges()"
+      />
+      <i class="bi bi-search buscador-icono" aria-hidden="true"></i>
+    </div>
+    <select
+      class="form-select inv-select"
+      [(ngModel)]="categoriaFiltroId"
+      (ngModelChange)="cdr.detectChanges()"
+    >
+      <option [ngValue]="null">Todas las categorías</option>
+      <optgroup *ngFor="let padre of categoriasPadre" [label]="padre.nombre">
+        <option *ngFor="let sub of obtenerSubcategoriasDe(padre.id)" [ngValue]="sub.id">
+          {{ sub.nombre }}
+        </option>
+      </optgroup>
+    </select>
+  </div>
+
+  <!-- Tabla de productos -->
+  <div class="tabla-card">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0 inv-tabla">
+        <colgroup>
+          <col style="width: 24%;" />
+          <col style="width: 14%;" />
+          <col style="width: 13%;" />
+          <col style="width: 11%;" />
+          <col style="width: 12%;" />
+          <col style="width: 9%;" />
+          <col *ngIf="esAdmin" style="width: 17%;" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th class="text-center text-nowrap">Categoría</th>
+            <th class="text-center text-nowrap">Paquete</th>
+            <th class="text-center text-nowrap">Costo c/u</th>
+            <th class="text-center text-nowrap">Precio venta</th>
+            <th class="text-center text-nowrap">Stock</th>
+            <th *ngIf="esAdmin" class="text-center text-nowrap">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of productosFiltrados">
+            <td>
+              <div class="fw-bold text-dark text-nowrap">{{ p.nombre }}</div>
+              <small class="text-muted d-block text-nowrap" *ngIf="p.codigoBarras">{{ p.codigoBarras }}</small>
+            </td>
+            <td class="text-center text-nowrap">
+              <span class="cat-badge">{{ p.categoria?.nombre || 'Sin categoría' }}</span>
+            </td>
+            <td class="text-center small text-muted text-nowrap">
+              <span *ngIf="(p.unidadesPaquete ?? 1) > 1">
+                {{ p.unidadesPaquete }}u·S/{{ formatearDosDecimales(p.costoPaquete) }}
+              </span>
+              <span *ngIf="(p.unidadesPaquete ?? 1) <= 1">—</span>
+            </td>
+            <td class="text-center text-muted small text-nowrap">
+              S/ {{ formatearDosDecimales(p.costoCompraActual) }}
+            </td>
+            <td class="text-center fw-bold text-dark text-nowrap">
+              S/ {{ formatearDosDecimales(p.precioVentaActual) }}
+            </td>
+            <td class="text-center text-nowrap">
+              <span class="stock-pill" [ngClass]="obtenerClaseStock(p.stockActual, p.stockMinimo)">
+                {{ p.stockActual ?? 0 }}
+              </span>
+            </td>
+            <td *ngIf="esAdmin" class="text-center text-nowrap">
+              <div class="acciones-wrap">
+                <button
+                  type="button"
+                  class="btn-editar"
+                  (click)="abrirModalEditar(p)"
+                >
+                  <i class="bi bi-pencil-square"></i>
+                  <span>Editar</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-eliminar-fila"
+                  (click)="pedirConfirmarEliminar(p)"
+                  title="Eliminar producto"
+                >
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr *ngIf="productosFiltrados.length === 0">
+            <td [attr.colspan]="esAdmin ? 7 : 6" class="text-center text-muted py-4">
+              No hay productos que coincidan con el filtro.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal para crear nuevo producto -->
+  <div *ngIf="esAdmin && modalNuevoAbierto" class="modal-backdrop-custom">
+    <div class="modal-card-custom">
+      <div class="modal-head-custom">
+        <div>
+          <span class="modal-kicker">Todo obligatorio salvo código de barras</span>
+          <h5 class="mb-0 fw-bold">Nuevo producto</h5>
+        </div>
+        <button type="button" class="btn-close-x-rojo" aria-label="Cerrar" (click)="cerrarModalNuevo()">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div class="modal-body-custom">
+        <div class="mb-3">
+          <label class="form-label fw-semibold small mb-1">Nombre del producto *</label>
+          <input
+            #inputNombreNuevo
+            type="text"
+            class="form-control inv-input"
+            required
+            [(ngModel)]="formNuevo.nombre"
+            (keyup.enter)="crearNuevoProducto(false)"
+          />
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-12 col-sm-6">
+            <label class="form-label fw-semibold small mb-1">Categoría *</label>
+            <select
+              class="form-select inv-select"
+              required
+              [(ngModel)]="formNuevo.categoriaPadreId"
+              (ngModelChange)="onCambioCategoriaPadre()"
+            >
+              <option [ngValue]="null">-- Elige categoría --</option>
+              <option *ngFor="let padre of categoriasPadre" [ngValue]="padre.id">
+                {{ padre.nombre }}
+              </option>
+            </select>
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="form-label fw-semibold small mb-1">Subcategoría *</label>
+            <select
+              class="form-select inv-select"
+              required
+              [(ngModel)]="formNuevo.categoriaId"
+              [disabled]="!formNuevo.categoriaPadreId"
+            >
+              <option [ngValue]="null">
+                {{ formNuevo.categoriaPadreId ? '-- Elige subcategoría --' : 'Primero elige categoría' }}
+              </option>
+              <option *ngFor="let sub of subcategoriasModal" [ngValue]="sub.id">
+                {{ sub.nombre }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-12 col-sm-6">
+            <label class="form-label fw-semibold small mb-1">Unidad de venta *</label>
+            <select class="form-select inv-select" required [(ngModel)]="formNuevo.unidadMedida">
+              <option value="UNIDAD">UNIDAD</option>
+              <option value="PAQUETE">PAQUETE</option>
+              <option value="TIRA">TIRA</option>
+              <option value="CAJA">CAJA</option>
+              <option value="KG">KG</option>
+              <option value="GRAMOS">GRAMOS</option>
+              <option value="LITROS">LITROS</option>
+              <option value="BOLSA">BOLSA</option>
+            </select>
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="form-label fw-semibold small mb-1">Código de barras (opcional)</label>
+            <input
+              type="text"
+              class="form-control inv-input"
+              [(ngModel)]="formNuevo.codigoBarras"
+            />
+          </div>
+        </div>
+
+        <div class="paquete-box mb-3">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <span class="paquete-titulo">
+              <i class="bi bi-box-seam me-1"></i>Paquete / compra por mayor *
+            </span>
+            <button
+              type="button"
+              class="btn-paquete-toggle text-nowrap"
+              (click)="mostrarPaqueteNuevo = !mostrarPaqueteNuevo; cdr.detectChanges()"
+            >
+              {{ mostrarPaqueteNuevo ? 'Ocultar' : 'Editar paquete' }}
+            </button>
+          </div>
+
+          <div *ngIf="mostrarPaqueteNuevo" class="row g-2 align-items-end">
+            <div class="col-12 col-sm-6">
+              <label class="form-label small fw-semibold mb-1 paquete-sublabel">Unidades por paquete *</label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                required
+                class="form-control inv-input"
+                [(ngModel)]="formNuevo.unidadesPaquete"
+                (ngModelChange)="recalcularCostoDesdePaqueteNuevo()"
+              />
+            </div>
+            <div class="col-12 col-sm-6">
+              <label class="form-label small fw-semibold mb-1 paquete-sublabel">Costo paquete (S/) *</label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.10"
+                required
+                class="form-control inv-input"
+                [(ngModel)]="formNuevo.costoPaquete"
+                (ngModelChange)="recalcularCostoDesdePaqueteNuevo()"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-sm-4">
+            <label class="form-label fw-semibold small mb-1">Costo c/u (S/) *</label>
+            <input
+              type="text"
+              class="form-control inv-input bg-light text-muted fw-semibold"
+              [value]="formatearDosDecimales(formNuevo.costoCompraActual)"
+              readonly
+              disabled
+              title="Se calcula automáticamente desde el costo del paquete"
+            />
+          </div>
+          <div class="col-6 col-sm-4">
+            <label class="form-label fw-semibold small mb-1">Precio venta (S/) *</label>
+            <input
+              type="text"
+              inputmode="decimal"
+              required
+              class="form-control inv-input"
+              [(ngModel)]="precioVentaNuevoTexto"
+              (ngModelChange)="cdr.detectChanges()"
+              (blur)="onBlurPrecioVentaNuevo()"
+            />
+          </div>
+          <div class="col-6 col-sm-4">
+            <label class="form-label fw-semibold small mb-1">Stock inicial *</label>
+            <input
+              type="number"
+              step="1"
+              min="1"
+              required
+              class="form-control inv-input"
+              [(ngModel)]="formNuevo.stockActual"
+            />
+          </div>
+        </div>
+
+        <div class="ganancia-box d-flex align-items-center justify-content-between px-3 py-2 rounded-3 mt-3">
+          <span class="small fw-semibold">Ganancia estimada por unidad</span>
+          <strong class="fs-6">
+            S/ {{ formatearDosDecimales(gananciaUnitariaNuevo) }}
+          </strong>
+        </div>
+      </div>
+
+      <div class="modal-footer-custom">
+        <button
+          type="button"
+          class="btn-guardar-salir-verde text-nowrap"
+          [disabled]="guardandoNuevo"
+          (click)="crearNuevoProducto(false)"
+        >
+          {{ guardandoNuevo ? 'Guardando...' : 'Guardar y salir' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal para Editar Producto -->
+  <div *ngIf="esAdmin && productoEditando" class="modal-backdrop-custom">
+    <div class="modal-card-custom">
+      <div class="modal-head-custom">
+        <div>
+          <span class="modal-kicker">Todo obligatorio salvo código de barras</span>
+          <h5 class="mb-0 fw-bold">Editar detalles</h5>
+        </div>
+        <button type="button" class="btn-close-x-rojo" aria-label="Cerrar" (click)="cerrarModalEditar()">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div class="modal-body-custom">
+        <div class="mb-3">
+          <label class="form-label fw-semibold small mb-1">Nombre del producto *</label>
+          <input
+            type="text"
+            class="form-control inv-input"
+            required
+            [(ngModel)]="formEdicion.nombre"
+          />
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold small mb-1">
+            Categoría <span class="text-muted fw-normal">(no editable; elimina el producto si deseas cambiarla)</span>
+          </label>
+          <input
+            type="text"
+            class="form-control inv-input bg-light text-muted"
+            [value]="productoEditando.categoria?.nombre || 'Sin categoría'"
+            disabled
+            readonly
+          />
+        </div>
+
+        <div class="paquete-box mb-3">
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <div class="small">
+              <span class="paquete-titulo">Paquete ref.:</span>
+              <span class="text-dark fw-semibold ms-1">
+                {{ formEdicion.unidadesPaquete }}u · S/ {{ formatearDosDecimales(formEdicion.costoPaquete) }}
+              </span>
+            </div>
+            <button
+              type="button"
+              class="btn-paquete-toggle text-nowrap"
+              (click)="mostrarPaqueteEdit = !mostrarPaqueteEdit; cdr.detectChanges()"
+            >
+              <i class="bi me-1" [ngClass]="mostrarPaqueteEdit ? 'bi-check2' : 'bi-sliders'"></i>
+              {{ mostrarPaqueteEdit ? 'Listo' : 'Editar paquete' }}
+            </button>
+          </div>
+
+          <div *ngIf="mostrarPaqueteEdit" class="mt-3 pt-2 border-top border-dark">
+            <div class="row g-2 align-items-end">
+              <div class="col-12 col-sm-6">
+                <label class="form-label small fw-semibold mb-1 paquete-sublabel">Unidades por paquete *</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  class="form-control inv-input"
+                  [(ngModel)]="formEdicion.unidadesPaquete"
+                  (ngModelChange)="recalcularCostoDesdePaqueteEdit()"
+                />
+              </div>
+              <div class="col-12 col-sm-6">
+                <label class="form-label small fw-semibold mb-1 paquete-sublabel">Costo paquete (S/) *</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.10"
+                  required
+                  class="form-control inv-input"
+                  [(ngModel)]="formEdicion.costoPaquete"
+                  (ngModelChange)="recalcularCostoDesdePaqueteEdit()"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div *ngIf="formEdicion.unidadesPaquete > 1" class="mt-2 pt-2 border-top border-dark d-flex align-items-center justify-content-between gap-2">
+            <small class="text-dark fw-semibold">¿Llegó paquete nuevo?</small>
+            <button
+              type="button"
+              class="btn-guardar-modal py-1 px-2 text-nowrap"
+              style="font-size: 0.78rem;"
+              (click)="sumarPaqueteAlStockEdit()"
+            >
+              + Sumar {{ formEdicion.unidadesPaquete }} al stock
+            </button>
+          </div>
+        </div>
+
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-sm-4">
+            <label class="form-label fw-semibold small mb-1">Costo c/u (S/) *</label>
+            <input
+              type="text"
+              class="form-control inv-input bg-light text-muted fw-semibold"
+              [value]="formatearDosDecimales(formEdicion.costoCompraActual)"
+              readonly
+              disabled
+              title="Modifica el paquete arriba para cambiar el costo c/u"
+            />
+          </div>
+          <div class="col-6 col-sm-4">
+            <label class="form-label fw-semibold small mb-1">Precio venta (S/) *</label>
+            <input
+              type="text"
+              inputmode="decimal"
+              required
+              class="form-control inv-input"
+              [(ngModel)]="precioVentaEditTexto"
+              (ngModelChange)="cdr.detectChanges()"
+              (blur)="onBlurPrecioVentaEdit()"
+            />
+          </div>
+          <div class="col-6 col-sm-4">
+            <label class="form-label fw-semibold small mb-1">Stock actual *</label>
+            <input
+              type="number"
+              step="1"
+              min="0"
+              required
+              class="form-control inv-input"
+              [(ngModel)]="formEdicion.stockActual"
+            />
+          </div>
+        </div>
+
+        <div class="ganancia-box d-flex align-items-center justify-content-between px-3 py-2 rounded-3 mt-3">
+          <span class="small fw-semibold">Ganancia estimada por unidad</span>
+          <strong class="fs-6">
+            S/ {{ formatearDosDecimales(gananciaUnitariaEdit) }}
+          </strong>
+        </div>
+      </div>
+
+      <div class="modal-footer-custom justify-content-between">
+        <button
+          type="button"
+          class="btn-eliminar-modal text-nowrap"
+          [disabled]="guardandoEdicion"
+          (click)="pedirConfirmarEliminar(productoEditando)"
+        >
+          <i class="bi bi-trash me-1"></i> Eliminar
+        </button>
+
+        <div class="d-flex align-items-center gap-2">
+          <button
+            type="button"
+            class="btn-cancelar-modal"
+            (click)="cerrarModalEditar()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn-guardar-modal text-nowrap"
+            [disabled]="guardandoEdicion"
+            (click)="guardarEdicion()"
+          >
+            {{ guardandoEdicion ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de confirmación para eliminar producto -->
+  <div *ngIf="esAdmin && productoAEliminar" class="modal-backdrop-custom">
+    <div class="modal-card-custom modal-sm-custom text-center">
+      <div class="icono-alerta-eliminar">
+        <i class="bi bi-trash3-fill"></i>
+      </div>
+      <h5 class="fw-bold mb-1">¿Eliminar producto?</h5>
+      <p class="text-muted small mb-3">
+        Se eliminará <strong>{{ productoAEliminar.nombre }}</strong> del catálogo. Esta acción no se puede deshacer.
+      </p>
+      <div class="d-flex gap-2">
+        <button
+          type="button"
+          class="btn-cancelar-modal flex-fill"
+          (click)="productoAEliminar = null"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          class="btn-eliminar-modal flex-fill justify-content-center"
+          [disabled]="eliminando"
+          (click)="confirmarEliminarProducto()"
+        >
+          {{ eliminando ? 'Eliminando...' : 'Sí, eliminar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notificación corta de éxito -->
+  <div *ngIf="mensajeExito" class="toast-exito">
+    <i class="bi bi-check-circle-fill me-2"></i>{{ mensajeExito }}
+  </div>
+
+  <!-- Modal de error -->
+  <div *ngIf="mensajeError" class="modal-backdrop-custom">
+    <div class="modal-card-custom modal-sm-custom text-center">
+      <div class="icono-error-modal">!</div>
+      <h5 class="fw-bold mb-1">Atención</h5>
+      <p class="text-muted small mb-3">{{ mensajeError }}</p>
+      <button type="button" class="btn-guardar-modal w-100" (click)="mensajeError = ''; cdr.detectChanges()">
+        Entendido
+      </button>
+    </div>
+  </div>
+</div>

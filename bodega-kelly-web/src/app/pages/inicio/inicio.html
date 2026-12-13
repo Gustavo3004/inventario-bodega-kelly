@@ -1,0 +1,30 @@
+<div class="inicio-shell">
+  <main class="inicio-contenido">
+    <div class="inicio-encabezado">
+      <span class="inicio-kicker">Gestión de bodega</span>
+      <h2 class="inicio-titulo-seccion">Bodega Kelly</h2>
+    </div>
+
+    <section class="menu-grid-bw" aria-label="Accesos principales">
+      <a
+        *ngFor="let item of accesos(); let last = last; let total = count"
+        class="tile-bw"
+        [class.tile-bw-centrado]="last && total % 2 === 1"
+        [routerLink]="item.ruta"
+      >
+        <span class="tile-titulo">{{ item.titulo }}</span>
+        <div class="tile-icono-wrap">
+          <i class="bi" [ngClass]="item.icono"></i>
+        </div>
+        <small class="tile-sub">{{ item.descripcion }}</small>
+      </a>
+    </section>
+
+    <div class="bendicion-pie-wrap">
+      <span class="bendicion-pie">
+        <i class="bi bi-brightness-high"></i>
+        <span>Dios nos bendiga</span>
+      </span>
+    </div>
+  </main>
+</div>

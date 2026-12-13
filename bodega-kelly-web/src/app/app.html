@@ -1,0 +1,200 @@
+<nav class="bk-navbar sticky-top">
+  <div class="bk-navbar-inner">
+    <div class="bk-nav-left">
+      @if (usuario()) {
+        <button
+          type="button"
+          class="bk-menu-btn"
+          aria-label="Abrir menú de navegación"
+          [attr.aria-expanded]="menuAbierto"
+          (click)="$event.stopPropagation(); menuAbierto = !menuAbierto; perfilAbierto = false"
+        >
+          <i class="bi" [ngClass]="menuAbierto ? 'bi-x-lg' : 'bi-list'"></i>
+        </button>
+      }
+
+      <a
+        [routerLink]="usuario() ? '/inicio' : '/login'"
+        class="bk-brand"
+        (click)="menuAbierto = false; perfilAbierto = false"
+      >
+        <span class="bk-brand-emblem">
+          <i class="bi bi-shop"></i>
+        </span>
+
+        <span class="bk-brand-text-wrap">
+          <span class="bk-brand-title">Bodega Kelly</span>
+          <svg class="bk-gato-icono" viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M6.5 13L5.5 5.2L12.6 9.4C13.9 9 14.9 8.8 16 8.8C17.1 8.8 18.1 9 19.4 9.4L26.5 5.2L25.5 13C26.9 14.5 27.6 16.4 27.6 18.5C27.6 23.4 22.8 26.8 16 26.8C9.2 26.8 4.4 23.4 4.4 18.5C4.4 16.4 5.1 14.5 6.5 13Z"
+              fill="#ffffff"
+              stroke="#000000"
+              stroke-width="2.2"
+              stroke-linejoin="round"
+            />
+            <path d="M8.3 12L7.7 7.6L11.8 10.1" fill="#111827" />
+            <path d="M23.7 12L24.3 7.6L20.2 10.1" fill="#111827" />
+            <circle cx="11.8" cy="17.2" r="2.2" fill="#111827" />
+            <circle cx="12.5" cy="16.5" r="0.7" fill="#ffffff" />
+            <circle cx="20.2" cy="17.2" r="2.2" fill="#111827" />
+            <circle cx="20.9" cy="16.5" r="0.7" fill="#ffffff" />
+            <path d="M14.6 19.8L16 21.4L17.4 19.8Z" fill="#111827" />
+            <path
+              d="M16 21.4V22.8M13.6 23.1C14.3 24.1 15.4 24.1 16 22.8C16.6 24.1 17.7 24.1 18.4 23.1"
+              stroke="#111827"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              fill="none"
+            />
+            <path
+              d="M7 18.2L10.2 18.8M6.8 20.6L10.2 20.4M25 18.2L21.8 18.8M25.2 20.6L21.8 20.4"
+              stroke="#111827"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </span>
+      </a>
+    </div>
+
+    @if (usuario()) {
+      <div class="bk-perfil-wrap">
+        <button
+          type="button"
+          class="bk-perfil-btn"
+          aria-label="Menú de perfil"
+          [attr.aria-expanded]="perfilAbierto"
+          (click)="$event.stopPropagation(); perfilAbierto = !perfilAbierto; menuAbierto = false"
+        >
+          <i class="bi bi-person-circle"></i>
+          <span class="bk-perfil-nombre">{{ nombreCortoPerfil() }}</span>
+          <i class="bi" [ngClass]="perfilAbierto ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+        </button>
+
+        @if (perfilAbierto) {
+          <div class="bk-perfil-menu" (click)="$event.stopPropagation()">
+            <div class="bk-perfil-detalle">{{ nombreCortoPerfil() }}</div>
+            <button
+              type="button"
+              class="bk-perfil-logout"
+              (click)="perfilAbierto = false; cerrarSesion()"
+            >
+              <i class="bi bi-box-arrow-right"></i>
+              <span>Cerrar sesión</span>
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</nav>
+
+@if (usuario() && menuAbierto) {
+  <div
+    class="bk-drawer-backdrop"
+    (click)="menuAbierto = false"
+  ></div>
+}
+
+@if (usuario()) {
+  <aside class="bk-drawer" [class.abierto]="menuAbierto">
+    <div class="bk-drawer-head">
+      <div>
+        <div class="bk-drawer-kicker">Navegación rápida</div>
+        <div class="bk-drawer-nombre">{{ usuario()?.nombreCompleto || 'Bodega Kelly' }}</div>
+      </div>
+      <button
+        type="button"
+        class="bk-drawer-close"
+        aria-label="Cerrar menú"
+        (click)="menuAbierto = false"
+      >
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="bk-drawer-links">
+      <a
+        routerLink="/inicio"
+        routerLinkActive="activo"
+        class="bk-link-item bk-link-principal"
+        (click)="menuAbierto = false"
+      >
+        <i class="bi bi-house-door-fill"></i>
+        <span>Inicio</span>
+      </a>
+
+      <div class="bk-sub-grupo">
+        <div class="bk-sub-titulo">
+          <i class="bi bi-arrow-return-right me-1"></i>Módulos de inicio
+        </div>
+
+        <a
+          routerLink="/vender"
+          routerLinkActive="activo"
+          class="bk-link-item bk-link-derivado"
+          (click)="menuAbierto = false"
+        >
+          <i class="bi bi-cart3"></i>
+          <span>Vender</span>
+        </a>
+
+        <a
+          routerLink="/inventario"
+          routerLinkActive="activo"
+          class="bk-link-item bk-link-derivado"
+          (click)="menuAbierto = false"
+        >
+          <i class="bi bi-box-seam"></i>
+          <span>Inventario</span>
+        </a>
+
+        <a
+          routerLink="/fiados"
+          routerLinkActive="activo"
+          class="bk-link-item bk-link-derivado"
+          (click)="menuAbierto = false"
+        >
+          <i class="bi bi-journal-bookmark"></i>
+          <span>Fiados</span>
+        </a>
+
+        <a
+          routerLink="/resumen"
+          routerLinkActive="activo"
+          class="bk-link-item bk-link-derivado"
+          (click)="menuAbierto = false"
+        >
+          <i class="bi bi-bar-chart-line"></i>
+          <span>Resumen</span>
+        </a>
+
+        @if (esAdmin()) {
+          <a
+            routerLink="/trazabilidad"
+            routerLinkActive="activo"
+            class="bk-link-item bk-link-derivado"
+            (click)="menuAbierto = false"
+          >
+            <i class="bi bi-shield-check"></i>
+            <span>Trazabilidad</span>
+          </a>
+
+          <a
+            routerLink="/comprasmayoristas"
+            routerLinkActive="activo"
+            class="bk-link-item bk-link-derivado"
+            (click)="menuAbierto = false"
+          >
+            <i class="bi bi-truck"></i>
+            <span>Compras mayoristas</span>
+          </a>
+        }
+      </div>
+    </div>
+  </aside>
+}
+
+<main class="container py-3 pb-4">
+  <router-outlet></router-outlet>
+</main>

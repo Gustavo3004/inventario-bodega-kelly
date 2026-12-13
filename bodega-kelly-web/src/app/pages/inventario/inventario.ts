@@ -1,0 +1,524 @@
+import { Component, OnInit, ViewChild, ElementRef, inject, ChangeDetectorRef } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { BodegaApiService } from '../../services/bodega-api.service';
+import { AuthService } from '../../services/auth.service';
+
+@Component({
+  selector: 'app-inventario',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './inventario.html',
+  styleUrl: './inventario.css'
+})
+export class Inventario implements OnInit {
+  private api = inject(BodegaApiService);
+  private authService = inject(AuthService);
+  public cdr = inject(ChangeDetectorRef);
+
+  @ViewChild('inputNombreNuevo') inputNombreNuevo?: ElementRef<HTMLInputElement>;
+
+  get esAdmin(): boolean {
+    const rol = String(this.authService.usuarioActual()?.rol ?? '').toUpperCase();
+    return rol === 'ADMIN' || rol === 'ROLE_ADMIN';
+  }
+
+  productos: any[] = [];
+  categorias: any[] = [];
+
+  filtroTexto: string = '';
+  categoriaFiltroId: number | null = null;
+
+  modalNuevoAbierto: boolean = false;
+  guardandoNuevo: boolean = false;
+  mostrarPaqueteNuevo: boolean = false;
+  precioVentaNuevoTexto: string = '';
+  formNuevo: {
+    nombre: string;
+    categoriaPadreId: number | null;
+    categoriaId: number | null;
+    unidadMedida: string;
+    unidadesPaquete: number;
+    costoPaquete: number | null;
+    costoCompraActual: number;
+    precioVentaActual: number;
+    stockActual: number | null;
+    stockMinimo: number;
+    codigoBarras: string;
+  } = this.estadoInicialNuevo();
+
+  productoEditando: any = null;
+  mostrarPaqueteEdit: boolean = false;
+  precioVentaEditTexto: string = '';
+  formEdicion: {
+    nombre: string;
+    unidadesPaquete: number;
+    costoPaquete: number;
+    costoCompraActual: number;
+    precioVentaActual: number;
+    stockActual: number | null;
+  } = {
+    nombre: '',
+    unidadesPaquete: 1,
+    costoPaquete: 0,
+    costoCompraActual: 0,
+    precioVentaActual: 0,
+    stockActual: 0
+  };
+  guardandoEdicion: boolean = false;
+
+  productoAEliminar: any = null;
+  eliminando: boolean = false;
+
+  mensajeExito: string = '';
+  mensajeError: string = '';
+  private timerToast: any;
+
+  ngOnInit(): void {
+    this.cargarDatos();
+  }
+
+  private parsearMonto(valor: any): number {
+    if (typeof valor === 'number') {
+      return isNaN(valor) || valor < 0 ? 0 : Math.round(valor * 100) / 100;
+    }
+    const limpio = String(valor ?? '')
+      .trim()
+      .replace(',', '.')
+      .replace(/[^0-9.]/g, '');
+    const num = parseFloat(limpio);
+    return isNaN(num) || num < 0 ? 0 : Math.round(num * 100) / 100;
+  }
+
+  formatearDosDecimales(valor: any): string {
+    return this.parsearMonto(valor).toFixed(2);
+  }
+
+  private estadoInicialNuevo(
+    categoriaPadreIdPersistente: number | null = null,
+    categoriaIdPersistente: number | null = null,
+    unidadPersistente: string = 'UNIDAD'
+  ) {
+    return {
+      nombre: '',
+      categoriaPadreId: categoriaPadreIdPersistente,
+      categoriaId: categoriaIdPersistente,
+      unidadMedida: unidadPersistente,
+      unidadesPaquete: 1,
+      costoPaquete: null,
+      costoCompraActual: 0,
+      precioVentaActual: 0,
+      stockActual: null,
+      stockMinimo: 5,
+      codigoBarras: ''
+    };
+  }
+
+  cargarDatos(): void {
+    this.api.listarProductosActivos().subscribe({
+      next: (data) => {
+        this.productos = Array.isArray(data) ? data : [];
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.mostrarError('No se pudieron cargar los productos.');
+      }
+    });
+
+    this.api.listarCategorias().subscribe({
+      next: (data) => {
+        this.categorias = Array.isArray(data) ? data : [];
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  private obtenerPadreId(cat: any): number | null {
+    if (!cat) return null;
+    if (cat.categoriaPadre && cat.categoriaPadre.id != null) {
+      return Number(cat.categoriaPadre.id);
+    }
+    if (cat.categoriaPadreId != null) {
+      return Number(cat.categoriaPadreId);
+    }
+    if (cat.categoria_padre_id != null) {
+      return Number(cat.categoria_padre_id);
+    }
+    return null;
+  }
+
+  get categoriasPadre(): any[] {
+    return this.categorias.filter(c => this.obtenerPadreId(c) === null);
+  }
+
+  obtenerSubcategoriasDe(padreId: number | null): any[] {
+    if (padreId === null) return [];
+    return this.categorias.filter(c => this.obtenerPadreId(c) === Number(padreId));
+  }
+
+  get subcategoriasModal(): any[] {
+    return this.obtenerSubcategoriasDe(this.formNuevo.categoriaPadreId);
+  }
+
+  onCambioCategoriaPadre(): void {
+    this.formNuevo.categoriaId = null;
+    this.cdr.detectChanges();
+  }
+
+  get productosFiltrados(): any[] {
+    const texto = (this.filtroTexto || '').trim().toLowerCase();
+    return this.productos.filter(p => {
+      const coincideTexto =
+        !texto ||
+        (p.nombre || '').toLowerCase().includes(texto) ||
+        (p.codigoBarras || '').toLowerCase().includes(texto);
+
+      const coincideCat =
+        this.categoriaFiltroId === null ||
+        Number(p.categoria?.id) === Number(this.categoriaFiltroId);
+
+      return coincideTexto && coincideCat;
+    });
+  }
+
+  obtenerClaseStock(stock: any, stockMinimo: any = 5): string {
+    const cantidad = Number(stock ?? 0);
+    const minimo = Number(stockMinimo ?? 5);
+    if (cantidad <= 0) return 'stock-cero';
+    if (cantidad <= minimo) return 'stock-bajo';
+    return 'stock-alto';
+  }
+
+  recalcularCostoDesdePaqueteNuevo(): void {
+    const unid = Number(this.formNuevo.unidadesPaquete ?? 0);
+    const costoPaq = this.parsearMonto(this.formNuevo.costoPaquete);
+    if (unid > 0 && costoPaq > 0) {
+      this.formNuevo.costoCompraActual = Math.round((costoPaq / unid) * 100) / 100;
+    } else {
+      this.formNuevo.costoCompraActual = 0;
+    }
+    this.cdr.detectChanges();
+  }
+
+  onBlurPrecioVentaNuevo(): void {
+    const num = this.parsearMonto(this.precioVentaNuevoTexto);
+    this.formNuevo.precioVentaActual = num;
+    this.precioVentaNuevoTexto = num > 0 ? num.toFixed(2) : '';
+    this.cdr.detectChanges();
+  }
+
+  get gananciaUnitariaNuevo(): number {
+    const costo = this.parsearMonto(this.formNuevo.costoCompraActual);
+    const venta = this.parsearMonto(this.precioVentaNuevoTexto);
+    return Math.round((venta - costo) * 100) / 100;
+  }
+
+  recalcularCostoDesdePaqueteEdit(): void {
+    const unid = Number(this.formEdicion.unidadesPaquete ?? 0);
+    const costoPaq = this.parsearMonto(this.formEdicion.costoPaquete);
+    if (unid > 0 && costoPaq > 0) {
+      this.formEdicion.costoCompraActual = Math.round((costoPaq / unid) * 100) / 100;
+    } else {
+      this.formEdicion.costoCompraActual = 0;
+    }
+    this.cdr.detectChanges();
+  }
+
+  onBlurPrecioVentaEdit(): void {
+    const num = this.parsearMonto(this.precioVentaEditTexto);
+    this.formEdicion.precioVentaActual = num;
+    this.precioVentaEditTexto = num > 0 ? num.toFixed(2) : '';
+    this.cdr.detectChanges();
+  }
+
+  get gananciaUnitariaEdit(): number {
+    const costo = this.parsearMonto(this.formEdicion.costoCompraActual);
+    const venta = this.parsearMonto(this.precioVentaEditTexto);
+    return Math.round((venta - costo) * 100) / 100;
+  }
+
+  sumarPaqueteAlStockEdit(): void {
+    const unid = Number(this.formEdicion.unidadesPaquete ?? 0);
+    if (unid > 0) {
+      this.formEdicion.stockActual = Number(this.formEdicion.stockActual ?? 0) + unid;
+      this.cdr.detectChanges();
+    }
+  }
+
+  abrirModalNuevo(): void {
+    if (!this.esAdmin) return;
+
+    let padreInicial: number | null = null;
+    let subInicial: number | null = null;
+
+    if (this.categoriaFiltroId !== null) {
+      const subEncontrada = this.categorias.find(c => Number(c.id) === Number(this.categoriaFiltroId));
+      if (subEncontrada) {
+        const padreId = this.obtenerPadreId(subEncontrada);
+        if (padreId !== null) {
+          padreInicial = padreId;
+          subInicial = Number(subEncontrada.id);
+        } else {
+          padreInicial = Number(subEncontrada.id);
+        }
+      }
+    }
+
+    this.formNuevo = this.estadoInicialNuevo(padreInicial, subInicial);
+    this.precioVentaNuevoTexto = '';
+    this.mostrarPaqueteNuevo = true;
+    this.modalNuevoAbierto = true;
+    this.cdr.detectChanges();
+    setTimeout(() => this.inputNombreNuevo?.nativeElement?.focus(), 50);
+  }
+
+  cerrarModalNuevo(): void {
+    this.modalNuevoAbierto = false;
+    this.guardandoNuevo = false;
+    this.mostrarPaqueteNuevo = false;
+    this.cdr.detectChanges();
+  }
+
+  crearNuevoProducto(seguirAgregando: boolean = false): void {
+    if (!this.esAdmin) return;
+
+    const nombreLimpio = (this.formNuevo.nombre || '').trim();
+    const unidPaq = Number(this.formNuevo.unidadesPaquete ?? 0);
+    const costoPaq = this.parsearMonto(this.formNuevo.costoPaquete);
+    const costoNum = this.parsearMonto(this.formNuevo.costoCompraActual);
+    const ventaNum = this.parsearMonto(this.precioVentaNuevoTexto);
+    const stockRaw = this.formNuevo.stockActual;
+    const stockNum = stockRaw === null || stockRaw === undefined || String(stockRaw).trim() === '' ? NaN : Number(stockRaw);
+    const unidadActual = (this.formNuevo.unidadMedida || '').trim();
+    const codigoLimpio = (this.formNuevo.codigoBarras || '').trim();
+
+    if (nombreLimpio.length < 2) {
+      this.mostrarError('Ingresa un nombre válido para el producto (mínimo 2 caracteres).');
+      return;
+    }
+    if (!this.formNuevo.categoriaPadreId) {
+      this.mostrarError('Selecciona una categoría principal.');
+      return;
+    }
+    if (!this.formNuevo.categoriaId) {
+      this.mostrarError('Selecciona una subcategoría para el producto.');
+      return;
+    }
+    if (!unidadActual) {
+      this.mostrarError('Selecciona la unidad de venta.');
+      return;
+    }
+    if (!Number.isInteger(unidPaq) || unidPaq < 1) {
+      this.mostrarError('Las unidades por paquete deben ser mínimo 1.');
+      return;
+    }
+    if (costoPaq <= 0 || costoNum <= 0) {
+      this.mostrarError('El costo del paquete y el costo unitario deben ser mayores a S/ 0.00.');
+      return;
+    }
+    if (ventaNum <= 0) {
+      this.mostrarError('El precio de venta es obligatorio y debe ser mayor a S/ 0.00.');
+      return;
+    }
+    if (ventaNum < costoNum) {
+      this.mostrarError(
+        `El precio de venta (S/ ${ventaNum.toFixed(2)}) no puede ser menor al costo c/u (S/ ${costoNum.toFixed(2)}).`
+      );
+      return;
+    }
+    if (isNaN(stockNum) || !Number.isInteger(stockNum) || stockNum <= 0) {
+      this.mostrarError('El stock inicial es obligatorio y debe ser mayor a 0.');
+      return;
+    }
+
+    const padreActual = this.formNuevo.categoriaPadreId;
+    const subActual = this.formNuevo.categoriaId;
+
+    this.guardandoNuevo = true;
+    const payload: any = {
+      nombre: nombreLimpio,
+      categoria: { id: Number(subActual) },
+      unidadMedida: unidadActual,
+      unidadesPaquete: unidPaq,
+      costoPaquete: costoPaq,
+      costoCompraActual: costoNum,
+      precioVentaActual: ventaNum,
+      stockActual: stockNum,
+      stockMinimo: Number(this.formNuevo.stockMinimo ?? 5),
+      activo: true
+    };
+
+    if (codigoLimpio) {
+      payload.codigoBarras = codigoLimpio;
+    }
+
+    this.api.crearProducto(payload).subscribe({
+      next: () => {
+        this.guardandoNuevo = false;
+        this.cargarDatos();
+        this.mostrarExito(`"${nombreLimpio}" agregado`);
+
+        if (seguirAgregando) {
+          this.formNuevo = this.estadoInicialNuevo(padreActual, subActual, unidadActual);
+          this.precioVentaNuevoTexto = '';
+          this.mostrarPaqueteNuevo = true;
+          this.cdr.detectChanges();
+          setTimeout(() => this.inputNombreNuevo?.nativeElement?.focus(), 50);
+        } else {
+          this.modalNuevoAbierto = false;
+          this.mostrarPaqueteNuevo = false;
+          this.formNuevo = this.estadoInicialNuevo();
+          this.precioVentaNuevoTexto = '';
+          this.cdr.detectChanges();
+        }
+      },
+      error: (err) => {
+        this.guardandoNuevo = false;
+        const msg =
+          typeof err?.error === 'string'
+            ? err.error
+            : err?.error?.message || 'No se pudo crear el producto.';
+        this.mostrarError(msg);
+      }
+    });
+  }
+
+  abrirModalEditar(producto: any): void {
+    if (!this.esAdmin) return;
+
+    this.productoEditando = producto;
+    this.mostrarPaqueteEdit = false;
+    const costoU = this.parsearMonto(producto.costoCompraActual);
+    const precioV = this.parsearMonto(producto.precioVentaActual);
+
+    this.formEdicion = {
+      nombre: producto.nombre ?? '',
+      unidadesPaquete: Number(producto.unidadesPaquete ?? 1),
+      costoPaquete: this.parsearMonto(producto.costoPaquete),
+      costoCompraActual: costoU,
+      precioVentaActual: precioV,
+      stockActual: Number(producto.stockActual ?? 0)
+    };
+    this.precioVentaEditTexto = precioV > 0 ? precioV.toFixed(2) : '';
+    this.cdr.detectChanges();
+  }
+
+  cerrarModalEditar(): void {
+    this.productoEditando = null;
+    this.guardandoEdicion = false;
+    this.mostrarPaqueteEdit = false;
+    this.cdr.detectChanges();
+  }
+
+  guardarEdicion(): void {
+    if (!this.esAdmin || !this.productoEditando) return;
+
+    const nombreLimpio = (this.formEdicion.nombre || '').trim();
+    const unidPaq = Number(this.formEdicion.unidadesPaquete ?? 0);
+    const costoPaq = this.parsearMonto(this.formEdicion.costoPaquete);
+    const costoNum = this.parsearMonto(this.formEdicion.costoCompraActual);
+    const precioNum = this.parsearMonto(this.precioVentaEditTexto);
+    const stockRaw = this.formEdicion.stockActual;
+    const stockNum = stockRaw === null || stockRaw === undefined || String(stockRaw).trim() === '' ? NaN : Number(stockRaw);
+
+    if (nombreLimpio.length < 2) {
+      this.mostrarError('Ingresa un nombre válido para el producto (mínimo 2 caracteres).');
+      return;
+    }
+    if (!Number.isInteger(unidPaq) || unidPaq < 1) {
+      this.mostrarError('Las unidades por paquete deben ser mínimo 1.');
+      return;
+    }
+    if (costoNum <= 0) {
+      this.mostrarError('El costo unitario debe ser mayor a S/ 0.00.');
+      return;
+    }
+    if (precioNum <= 0) {
+      this.mostrarError('El precio de venta es obligatorio y debe ser mayor a S/ 0.00.');
+      return;
+    }
+    if (precioNum < costoNum) {
+      this.mostrarError(
+        `El precio de venta (S/ ${precioNum.toFixed(2)}) no puede ser menor al costo c/u (S/ ${costoNum.toFixed(2)}).`
+      );
+      return;
+    }
+    if (isNaN(stockNum) || !Number.isInteger(stockNum) || stockNum < 0) {
+      this.mostrarError('Ingresa un stock válido (0 o mayor).');
+      return;
+    }
+
+    this.guardandoEdicion = true;
+    const payload = {
+      ...this.productoEditando,
+      nombre: nombreLimpio,
+      unidadesPaquete: unidPaq,
+      costoPaquete: costoPaq,
+      costoCompraActual: costoNum,
+      precioVentaActual: precioNum,
+      stockActual: stockNum,
+      categoria: this.productoEditando.categoria
+    };
+
+    this.api.actualizarPrecioStockProducto(this.productoEditando.id, payload).subscribe({
+      next: () => {
+        this.guardandoEdicion = false;
+        this.productoEditando = null;
+        this.mostrarPaqueteEdit = false;
+        this.cargarDatos();
+        this.mostrarExito('Producto actualizado');
+      },
+      error: (err) => {
+        this.guardandoEdicion = false;
+        const msg = typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo actualizar el producto.';
+        this.mostrarError(msg);
+      }
+    });
+  }
+
+  pedirConfirmarEliminar(producto: any): void {
+    if (!this.esAdmin) return;
+    this.productoAEliminar = producto;
+    this.cdr.detectChanges();
+  }
+
+  confirmarEliminarProducto(): void {
+    if (!this.esAdmin || !this.productoAEliminar) return;
+    const id = this.productoAEliminar.id;
+    this.eliminando = true;
+    this.cdr.detectChanges();
+
+    this.api.eliminarProducto(id).subscribe({
+      next: () => {
+        this.eliminando = false;
+        this.productoAEliminar = null;
+        this.productoEditando = null;
+        this.cargarDatos();
+        this.mostrarExito('Producto eliminado');
+      },
+      error: (err: any) => {
+        this.eliminando = false;
+        const msg = typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo eliminar el producto.';
+        this.mostrarError(msg);
+      }
+    });
+  }
+
+  private mostrarExito(texto: string): void {
+    this.mensajeExito = texto;
+    if (this.timerToast) clearTimeout(this.timerToast);
+    this.cdr.detectChanges();
+    this.timerToast = setTimeout(() => {
+      this.mensajeExito = '';
+      this.cdr.detectChanges();
+    }, 2000);
+  }
+
+  private mostrarError(texto: string): void {
+    this.mensajeError = texto;
+    this.cdr.detectChanges();
+  }
+}

@@ -1,0 +1,458 @@
+<div class="fiados-wrap">
+  <header class="header">
+    <div>
+      <h2 class="mb-0"><i class="bi bi-journal-bookmark me-2"></i>Fiados</h2>
+      <p class="mb-0">
+        <i class="bi bi-wallet2 me-1"></i>Deuda total en la calle:
+        <strong>S/ {{ totalDeuda() | number:'1.2-2' }}</strong>
+      </p>
+    </div>
+    <button type="button" class="btn-bw-solid" (click)="abrirNuevoCliente()">
+      <i class="bi bi-person-plus me-1"></i>
+      <span>Cliente</span>
+    </button>
+  </header>
+
+  <div class="search-box">
+    <i class="bi bi-search search-icon"></i>
+    <input
+      type="search"
+      class="search"
+      placeholder="Buscar cliente por nombre, referencia o teléfono..."
+      [ngModel]="busqueda()"
+      (ngModelChange)="busqueda.set($event)"
+    />
+  </div>
+
+  @if (cargando()) {
+    <p class="muted"><i class="bi bi-arrow-repeat me-1"></i>Cargando clientes...</p>
+  } @else {
+    <div class="list">
+      @for (c of clientesFiltrados(); track c.id) {
+        <article class="card">
+          <div class="row-top">
+            <div class="cliente-info">
+              <div class="avatar-bw">
+                {{ obtenerIniciales(c.nombre) }}
+              </div>
+              <div class="cliente-datos">
+                <div class="name">{{ c.nombre }}</div>
+                @if (c.referencia) {
+                  <div class="meta"><i class="bi bi-geo-alt me-1"></i>{{ c.referencia }}</div>
+                }
+                @if (c.telefono) {
+                  <div class="meta"><i class="bi bi-telephone me-1"></i>{{ c.telefono }}</div>
+                }
+                @if (c.limiteCredito != null) {
+                  <div class="meta"><i class="bi bi-shield-check me-1"></i>Límite: S/ {{ c.limiteCredito | number:'1.2-2' }}</div>
+                }
+              </div>
+            </div>
+
+            <div class="top-right-controls">
+              <div class="debt" [class.ok]="(c.saldoActual ?? 0) <= 0">
+                <i class="bi me-1" [ngClass]="(c.saldoActual ?? 0) <= 0 ? 'bi-check-circle-fill' : 'bi-cash-stack'"></i>S/ {{ (c.saldoActual ?? 0) | number:'1.2-2' }}
+              </div>
+
+              <button
+                type="button"
+                class="btn-delete-bw"
+                title="Eliminar cliente (solo sin deuda pendiente)"
+                aria-label="Eliminar cliente"
+                (click)="pedirConfirmarEliminarCliente(c)"
+              >
+                <i class="bi bi-trash3"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="actions actions-grid">
+            <button
+              type="button"
+              class="btn-bw-solid"
+              [disabled]="(c.saldoActual ?? 0) <= 0"
+              (click)="abrirAbono(c)"
+            >
+              <i class="bi bi-cash-coin me-1"></i>Registrar abono
+            </button>
+            <button
+              type="button"
+              class="btn-bw-outline"
+              (click)="toggleHistorial(c)"
+            >
+              <i class="bi me-1" [ngClass]="clienteHistorial()?.id === c.id ? 'bi-eye-slash' : 'bi-clock-history'"></i>
+              <span>{{ clienteHistorial()?.id === c.id ? 'Ocultar' : 'Historial' }}</span>
+            </button>
+            <button
+              type="button"
+              class="btn-bw-outline"
+              title="Editar datos del cliente"
+              (click)="abrirEditarCliente(c)"
+            >
+              <i class="bi bi-pencil-square me-1"></i>Editar
+            </button>
+            <button
+              type="button"
+              class="btn-whatsapp"
+              title="Enviar estado de cuenta por WhatsApp"
+              (click)="enviarEstadoCuentaWhatsApp(c)"
+            >
+              <i class="bi bi-whatsapp me-1"></i>WhatsApp
+            </button>
+          </div>
+
+          @if (clienteHistorial()?.id === c.id) {
+            <div class="history">
+              <h4><i class="bi bi-list-ul me-1"></i>Movimientos</h4>
+              @if (cargandoMovimientos()) {
+                <p class="muted"><i class="bi bi-arrow-repeat me-1"></i>Cargando movimientos...</p>
+              } @else {
+                @for (m of movimientos(); track m.id) {
+                  <div class="mov">
+                    <div class="mov-head">
+                      <div>
+                        <span class="tag" [class.abono]="obtenerTipoMov(m) === 'ABONO'">
+                          <i class="bi me-1" [ngClass]="obtenerTipoMov(m) === 'ABONO' ? 'bi-arrow-down-left-circle' : 'bi-cart-plus'"></i>
+                          {{ obtenerTipoMov(m) || 'MOV' }}
+                        </span>
+                        <span class="mov-nota">{{ obtenerNotaMov(m) }}</span>
+                        <div class="meta">
+                          <i class="bi bi-calendar3 me-1"></i>{{ m.fechaMovimiento | date:'dd/MM/yyyy, h:mm a' }}
+                        </div>
+                      </div>
+                      <strong class="mov-monto" [class.es-abono]="obtenerTipoMov(m) === 'ABONO'">
+                        {{ obtenerTipoMov(m) === 'ABONO' ? '-' : '+' }}S/ {{ m.monto | number:'1.2-2' }}
+                      </strong>
+                    </div>
+
+                    @if (m.items && m.items.length > 0) {
+                      <div class="mov-items">
+                        @for (prod of m.items; track $index) {
+                          <div class="mov-item-row">
+                            <span><i class="bi bi-box2 me-1"></i><strong>{{ prod.cantidad }}x</strong> {{ prod.productoNombre }}</span>
+                            <span class="meta">S/ {{ prod.subtotal | number:'1.2-2' }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @empty {
+                  <p class="muted"><i class="bi bi-inbox me-1"></i>Sin movimientos registrados.</p>
+                }
+              }
+            </div>
+          }
+        </article>
+      } @empty {
+        <div class="vacio-box">
+          <i class="bi bi-people"></i>
+          <p class="mb-0">No hay clientes para mostrar.</p>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- Modal para nuevo cliente de fiado -->
+  @if (mostrarFormulario()) {
+    <div class="backdrop">
+      <div class="sheet modal-center">
+        <div class="sheet-top">
+          <div>
+            <h3><i class="bi bi-person-plus me-1"></i>Nuevo cliente de fiado</h3>
+            <p class="meta">Registra un vecino para llevar el control de sus fiados</p>
+          </div>
+          <button type="button" class="btn-close-x" (click)="cerrarNuevoCliente()" aria-label="Cerrar">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="popup-error">
+            <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
+            <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+        }
+
+        <div class="section-label"><i class="bi bi-person me-1"></i>Nombre o apodo *</div>
+        <input
+          type="text"
+          placeholder="Nombre o apodo *"
+          [(ngModel)]="nuevoCliente.nombre"
+        />
+
+        <div class="section-label"><i class="bi bi-telephone me-1"></i>Teléfono / WhatsApp (opcional)</div>
+        <input
+          type="tel"
+          placeholder="Ej. 987654321"
+          [(ngModel)]="nuevoCliente.telefono"
+        />
+
+        <div class="section-label"><i class="bi bi-geo-alt me-1"></i>Referencia (opcional)</div>
+        <input
+          type="text"
+          placeholder="Ej. Casa verde, frente al parque"
+          [(ngModel)]="nuevoCliente.referencia"
+        />
+
+        <div class="section-label"><i class="bi bi-shield-check me-1"></i>Límite de crédito S/ (opcional)</div>
+        <input
+          type="number"
+          step="0.50"
+          min="0"
+          placeholder="Sin límite si se deja vacío"
+          [(ngModel)]="nuevoCliente.limiteCredito"
+        />
+
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarNuevoCliente()">Cancelar</button>
+          <button
+            type="button"
+            class="btn-bw-solid flex1"
+            [disabled]="guardando()"
+            (click)="guardarCliente()"
+          >
+            <i class="bi bi-check-lg me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar cliente' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Modal para editar datos del cliente -->
+  @if (clienteEditando(); as edit) {
+    <div class="backdrop">
+      <div class="sheet modal-center">
+        <div class="sheet-top">
+          <div>
+            <h3><i class="bi bi-pencil-square me-1"></i>Editar cliente</h3>
+            <p class="meta">Actualiza teléfono, referencia o límite sin afectar su saldo</p>
+          </div>
+          <button type="button" class="btn-close-x" (click)="cerrarEditarCliente()" aria-label="Cerrar">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="popup-error">
+            <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
+            <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+        }
+
+        <div class="section-label"><i class="bi bi-person me-1"></i>Nombre o apodo *</div>
+        <input
+          type="text"
+          placeholder="Nombre o apodo *"
+          [(ngModel)]="formEdicionCliente.nombre"
+        />
+
+        <div class="section-label"><i class="bi bi-telephone me-1"></i>Teléfono / WhatsApp</div>
+        <input
+          type="tel"
+          placeholder="Ej. 987654321"
+          [(ngModel)]="formEdicionCliente.telefono"
+        />
+
+        <div class="section-label"><i class="bi bi-geo-alt me-1"></i>Referencia</div>
+        <input
+          type="text"
+          placeholder="Ej. Casa verde, frente al parque"
+          [(ngModel)]="formEdicionCliente.referencia"
+        />
+
+        <div class="section-label"><i class="bi bi-shield-check me-1"></i>Límite de crédito S/ (opcional)</div>
+        <input
+          type="number"
+          step="0.50"
+          min="0"
+          placeholder="Sin límite si se deja vacío"
+          [(ngModel)]="formEdicionCliente.limiteCredito"
+        />
+
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarEditarCliente()">Cancelar</button>
+          <button
+            type="button"
+            class="btn-bw-solid flex1"
+            [disabled]="guardando()"
+            (click)="guardarEdicionCliente()"
+          >
+            <i class="bi bi-check-lg me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar cambios' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Modal de confirmación para eliminar cliente -->
+  @if (clienteAEliminar(); as del) {
+    <div class="backdrop">
+      <div class="sheet modal-center modal-confirm">
+        <div class="confirm-icon-rojo">
+          <i class="bi bi-trash3"></i>
+        </div>
+        <h3>¿Eliminar cliente?</h3>
+        <p class="meta">
+          Se quitará a <strong>{{ del.nombre }}</strong> de tu lista activa de fiados. Sus registros históricos de ventas se conservarán.
+        </p>
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarConfirmarEliminar()">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn-eliminar-rojo flex1"
+            [disabled]="eliminando()"
+            (click)="confirmarEliminarCliente()"
+          >
+            <i class="bi bi-trash3 me-1"></i>{{ eliminando() ? 'Eliminando...' : 'Sí, eliminar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Modal para registrar abono -->
+  @if (clienteSeleccionado(); as sel) {
+    <div class="backdrop">
+      <div class="sheet modal-center">
+        <div class="sheet-top">
+          <div>
+            <h3><i class="bi bi-cash-coin me-1"></i>Abonar — {{ sel.nombre }}</h3>
+            <p class="meta">
+              Saldo pendiente: <strong class="saldo-badge">S/ {{ (sel.saldoActual ?? 0) | number:'1.2-2' }}</strong>
+            </p>
+          </div>
+          <button type="button" class="btn-close-x" (click)="cerrarAbono()" aria-label="Cerrar">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="popup-error">
+            <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
+            <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+        }
+
+        <div class="section-label"><i class="bi bi-lightning-charge me-1"></i>Montos rápidos</div>
+        <div class="quick">
+          <button
+            type="button"
+            class="chip-monto"
+            [class.active]="montoAbono === 5"
+            (click)="montoAbono = 5; errorMsg.set('')"
+          >
+            @if (montoAbono === 5) { <i class="bi bi-check-lg me-1"></i> } + S/ 5
+          </button>
+          <button
+            type="button"
+            class="chip-monto"
+            [class.active]="montoAbono === 10"
+            (click)="montoAbono = 10; errorMsg.set('')"
+          >
+            @if (montoAbono === 10) { <i class="bi bi-check-lg me-1"></i> } + S/ 10
+          </button>
+          <button
+            type="button"
+            class="chip-monto"
+            [class.active]="montoAbono === 20"
+            (click)="montoAbono = 20; errorMsg.set('')"
+          >
+            @if (montoAbono === 20) { <i class="bi bi-check-lg me-1"></i> } + S/ 20
+          </button>
+          <button
+            type="button"
+            class="chip-monto"
+            [class.active]="montoAbono === sel.saldoActual"
+            (click)="montoAbono = sel.saldoActual; errorMsg.set('')"
+          >
+            @if (montoAbono === sel.saldoActual) { <i class="bi bi-check-lg me-1"></i> } Todo
+          </button>
+        </div>
+
+        <input
+          type="number"
+          step="0.10"
+          min="0.10"
+          placeholder="Monto a abonar (S/)"
+          [(ngModel)]="montoAbono"
+          (ngModelChange)="errorMsg.set('')"
+        />
+
+        <div class="metodo-banner">
+          <span><i class="bi bi-credit-card-2-front me-1"></i>MÉTODO DE PAGO</span>
+        </div>
+
+        <div class="opciones-grid">
+          @for (op of opcionesNotaAbono; track op) {
+            <button
+              type="button"
+              class="opcion-btn"
+              [class.selected]="notaAbono === op"
+              (click)="seleccionarNotaAbono(op)"
+            >
+              <span class="check-box">{{ notaAbono === op ? '✓' : '' }}</span>
+              <i class="bi me-1" [ngClass]="obtenerIconoNotaAbono(op)"></i>
+              <span>{{ op }}</span>
+            </button>
+          }
+        </div>
+
+        @if (mostrarNotaPersonalizada) {
+          <input
+            type="text"
+            placeholder="Escribe el método o detalle..."
+            [(ngModel)]="notaPersonalizada"
+          />
+        }
+
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarAbono()">Cancelar</button>
+          <button
+            type="button"
+            class="btn-bw-solid flex1"
+            [disabled]="guardando()"
+            (click)="confirmarAbono()"
+          >
+            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Confirmar abono' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Modal pop-up de aviso general -->
+  @if (errorMsg() && !clienteSeleccionado() && !clienteEditando() && !clienteAEliminar() && !mostrarFormulario()) {
+    <div class="backdrop" (click)="cerrarAvisoPopup()">
+      <div class="sheet modal-center modal-confirm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <div class="confirm-icon-rojo">
+          <i class="bi bi-exclamation-triangle"></i>
+        </div>
+        <h3>No se puede eliminar</h3>
+        <p class="meta">
+          {{ errorMsg() }}
+        </p>
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-solid flex1" (click)="cerrarAvisoPopup()">
+            Entendido
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Pop-up flotante de confirmación -->
+  @if (exitoMsg()) {
+    <div class="toast-bw">
+      <i class="bi bi-check-circle"></i>
+      <span>{{ exitoMsg() }}</span>
+    </div>
+  }
+</div>

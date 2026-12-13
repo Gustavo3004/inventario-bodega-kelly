@@ -1,0 +1,768 @@
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import {
+  BodegaApiService,
+  ClienteFiado,
+  NuevoClienteFiadoDTO
+} from '../../services/bodega-api.service';
+import { CarritoStateService } from '../../services/carrito-state.service';
+
+@Component({
+  selector: 'app-vender',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './vender.html',
+  styleUrl: './vender.css'
+})
+export class Vender implements OnInit, OnDestroy {
+  private api = inject(BodegaApiService);
+  private carritoState = inject(CarritoStateService);
+  public cdr = inject(ChangeDetectorRef);
+
+  @ViewChild('categoriasTrack') categoriasTrack?: ElementRef<HTMLElement>;
+
+  productos: any[] = [];
+  categorias: any[] = [];
+  clientes: ClienteFiado[] = [];
+  carrito: any[] = [];
+
+  busqueda: string = '';
+  mostrarRecientes: boolean = false;
+  busquedasRecientes: string[] = [];
+  private readonly STORAGE_KEY_BUSQUEDAS = 'bodega_kelly_busquedas_recientes';
+
+  categoriaSeleccionadaId: number | null = null;
+  subcategoriaSeleccionadaId: number | null = null;
+  marcaSeleccionada: string | null = null;
+
+  carritoAbierto: boolean = false;
+  tipoPago: string = 'CONTADO';
+  metodoPago: string = 'EFECTIVO';
+  clienteSeleccionadoId: number | null = null;
+  montoRecibido: number | null = null;
+  guardando: boolean = false;
+
+  readonly rutasQrYapePlin: string[] = [
+    '/pagos/qr-yape-plin.png',
+    '/pagos/qr-yape-plin.jpg',
+    '/pagos/qr-yape-plin.jpeg',
+    '/pagos/qr-yape-plin.webp'
+  ];
+
+  mostrarFormNuevoClienteFiado: boolean = false;
+  guardandoClienteFiado: boolean = false;
+  nuevoClienteFiado: NuevoClienteFiadoDTO = {
+    nombre: '',
+    telefono: '',
+    referencia: '',
+    limiteCredito: null
+  };
+
+  popupExito: string = '';
+  popupError: string = '';
+  private timerExito: any;
+
+  imagenesFallidas = new Set<string>();
+
+  marcasDestacadas = [
+    { nombre: 'Inca Kola', filtro: 'inca kola', subclave: 'gaseosa', logo: '/logos/inca-kola.png', bg: '#FFD100', color: '#0033A0', siglas: 'INCA KOLA', icono: 'bi-cup-straw' },
+    { nombre: 'Coca Cola', filtro: 'coca cola', subclave: 'gaseosa', logo: '/logos/coca-cola.png', bg: '#E61D2B', color: '#FFFFFF', siglas: 'Coca-Cola', icono: 'bi-cup-straw' },
+    { nombre: 'Guaraná', filtro: 'guarana', subclave: 'gaseosa', logo: '/logos/guarana.png', bg: '#009B3A', color: '#FFD100', siglas: 'GUARANÁ', icono: 'bi-cup-straw' },
+    { nombre: 'Pepsi', filtro: 'pepsi', subclave: 'gaseosa', logo: '/logos/pepsi.png', bg: '#004B93', color: '#FFFFFF', siglas: 'PEPSI', icono: 'bi-cup-straw' },
+    { nombre: 'Volt', filtro: 'volt', subclave: 'energizante', logo: '/logos/volt.png', bg: '#111111', color: '#39FF14', siglas: 'VOLT', icono: 'bi-lightning-charge-fill' },
+    { nombre: 'Sporade', filtro: 'sporade', subclave: 'rehidratante', logo: '/logos/sporade.png', bg: '#00A8E8', color: '#FFFFFF', siglas: 'SPORADE', icono: 'bi-activity' },
+    { nombre: 'Gatorade', filtro: 'gatorade', subclave: 'rehidratante', logo: '/logos/gatorade.png', bg: '#FF671F', color: '#FFFFFF', siglas: 'GATORADE', icono: 'bi-activity' },
+    { nombre: 'Jugos', filtro: 'jugos', subclave: 'jugo', logo: '/logos/frugos.png', bg: '#FEF3C7', color: '#B45309', siglas: 'JUGOS', icono: 'bi-cup-hot-fill' },
+    { nombre: 'Aguas', filtro: 'agua', subclave: 'agua', logo: '/logos/agua-cielo.png', bg: '#E0F2FE', color: '#0284C7', siglas: 'AGUAS', icono: 'bi-droplet-fill' }
+  ];
+
+  ngOnInit(): void {
+    this.restaurarEstadoCarrito();
+    this.cargarBusquedasRecientes();
+    this.cargarDatos();
+  }
+
+  ngOnDestroy(): void {
+    this.desbloquearScrollFondo();
+    this.sincronizarCarrito();
+  }
+
+  abrirCarrito(): void {
+    this.carritoAbierto = true;
+    this.reintentarQrYapePlin();
+    this.bloquearScrollFondo();
+    this.cdr.detectChanges();
+  }
+
+  cerrarCarrito(): void {
+    this.carritoAbierto = false;
+    this.desbloquearScrollFondo();
+    this.cdr.detectChanges();
+  }
+
+  private bloquearScrollFondo(): void {
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = 'hidden';
+    }
+  }
+
+  private desbloquearScrollFondo(): void {
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
+  }
+
+  desplazarCategorias(delta: number): void {
+    const el = this.categoriasTrack?.nativeElement;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  }
+
+  private restaurarEstadoCarrito(): void {
+    const guardado = this.carritoState.obtenerEstado();
+    this.carrito = Array.isArray(guardado.carrito) ? [...guardado.carrito] : [];
+    this.tipoPago = guardado.tipoPago || 'CONTADO';
+    this.metodoPago = guardado.metodoPago || 'EFECTIVO';
+    this.clienteSeleccionadoId = guardado.clienteSeleccionadoId ?? null;
+    this.montoRecibido = guardado.montoRecibido ?? null;
+  }
+
+  private sincronizarCarrito(): void {
+    this.carritoState.guardarEstado({
+      carrito: this.carrito,
+      tipoPago: this.tipoPago,
+      metodoPago: this.metodoPago,
+      clienteSeleccionadoId: this.clienteSeleccionadoId,
+      montoRecibido: this.montoRecibido
+    });
+  }
+
+  private sincronizarItemsConCatalogo(): void {
+    if (this.carrito.length === 0) return;
+
+    const mapaProductos = new Map<number, any>(
+      this.productos.map(p => [Number(p.id), p])
+    );
+
+    this.carrito = this.carrito
+      .map(item => {
+        const actualizado = mapaProductos.get(Number(item.producto?.id));
+        if (!actualizado) return null;
+        const stockReal = Number(actualizado.stockActual ?? 0);
+        if (stockReal <= 0) return null;
+
+        return {
+          ...item,
+          producto: actualizado,
+          cantidad: Math.min(Number(item.cantidad), stockReal),
+          precioUnitario: actualizado.precioVentaActual
+        };
+      })
+      .filter((item): item is any => item !== null);
+
+    this.sincronizarCarrito();
+  }
+
+  obtenerRutaQrYapePlin(): string | null {
+    for (const ruta of this.rutasQrYapePlin) {
+      if (!this.imagenesFallidas.has(ruta)) {
+        return ruta;
+      }
+    }
+    return null;
+  }
+
+  reintentarQrYapePlin(): void {
+    for (const ruta of this.rutasQrYapePlin) {
+      this.imagenesFallidas.delete(ruta);
+    }
+    this.cdr.detectChanges();
+  }
+
+  alternarFormNuevoClienteFiado(): void {
+    this.mostrarFormNuevoClienteFiado = !this.mostrarFormNuevoClienteFiado;
+    if (this.mostrarFormNuevoClienteFiado) {
+      this.nuevoClienteFiado = {
+        nombre: '',
+        telefono: '',
+        referencia: '',
+        limiteCredito: null
+      };
+    }
+    this.cdr.detectChanges();
+  }
+
+  guardarNuevoClienteFiado(): void {
+    const nombreLimpio = (this.nuevoClienteFiado.nombre || '').trim();
+    if (!nombreLimpio) {
+      this.mostrarPopupError('Escribe el nombre o apodo del cliente.');
+      return;
+    }
+
+    const telefonoLimpio = (this.nuevoClienteFiado.telefono || '').trim();
+    const referenciaLimpia = (this.nuevoClienteFiado.referencia || '').trim();
+    const limiteRaw = this.nuevoClienteFiado.limiteCredito;
+
+    const payload: NuevoClienteFiadoDTO = {
+      nombre: nombreLimpio,
+      telefono: telefonoLimpio ? telefonoLimpio : null,
+      referencia: referenciaLimpia ? referenciaLimpia : null,
+      limiteCredito:
+        limiteRaw !== null && limiteRaw !== undefined && Number(limiteRaw) >= 0
+          ? Number(limiteRaw)
+          : null
+    };
+
+    this.guardandoClienteFiado = true;
+    this.api.crearClienteFiado(payload).subscribe({
+      next: (creado: ClienteFiado) => {
+        this.guardandoClienteFiado = false;
+        this.mostrarFormNuevoClienteFiado = false;
+
+        if (creado) {
+          const yaExiste = this.clientes.some(c => Number(c.id) === Number(creado.id));
+          if (!yaExiste) {
+            this.clientes = [...this.clientes, creado];
+          }
+          this.clienteSeleccionadoId = creado.id;
+        }
+
+        this.sincronizarCarrito();
+        this.api.listarClientesFiado().subscribe(lista => {
+          this.clientes = lista || this.clientes;
+          if (creado?.id != null) {
+            this.clienteSeleccionadoId = creado.id;
+          }
+          this.sincronizarCarrito();
+          this.cdr.detectChanges();
+        });
+
+        this.mostrarPopupExito('Cliente guardado');
+      },
+      error: (err) => {
+        this.guardandoClienteFiado = false;
+        const msg =
+          typeof err?.error === 'string'
+            ? err.error
+            : err?.error?.message || 'No se pudo guardar el cliente de fiado.';
+        this.mostrarPopupError(msg);
+      }
+    });
+  }
+
+  obtenerIconoCategoria(nombre: string): string {
+    const n = this.normalizarTexto(nombre);
+
+    if (n.includes('gaseosa')) return 'bi-cup-straw';
+    if (n.includes('energizante')) return 'bi-lightning-charge-fill';
+    if (n.includes('rehidratante')) return 'bi-activity';
+    if (n.includes('jugo')) return 'bi-cup-fill';
+    if (n.includes('agua')) return 'bi-droplet-fill';
+
+    if (n.includes('galleta')) return 'bi-cookie';
+    if (n.includes('chocolate') || n.includes('wafer')) return 'bi-heart-fill';
+    if (n.includes('piqueo') || n.includes('snack')) return 'bi-bag-fill';
+    if (n.includes('caramelo') || n.includes('chupete')) return 'bi-stars';
+
+    if (n.includes('arroz') || n.includes('menestra')) return 'bi-basket2-fill';
+    if (n.includes('fideo') || n.includes('pasta')) return 'bi-layers-fill';
+    if (n.includes('aceite') || n.includes('vinagre')) return 'bi-droplet-half';
+    if (n.includes('azucar') || n.includes('sal') || n.includes('condimento')) return 'bi-moisture';
+    if (n.includes('conserva') || n.includes('enlatado')) return 'bi-archive-fill';
+    if (n.includes('desayuno') || n.includes('cafe') || n.includes('avena')) return 'bi-cup-hot-fill';
+
+    if (n.includes('leche')) return 'bi-cup-fill';
+    if (n.includes('yogur')) return 'bi-cup-straw';
+    if (n.includes('queso') || n.includes('mantequilla')) return 'bi-slice';
+    if (n.includes('huevo') || n.includes('embutido')) return 'bi-egg-fried';
+
+    if (n.includes('pan') || n.includes('tostada') || n.includes('keke') || n.includes('bizcocho')) return 'bi-cake2-fill';
+
+    if (n.includes('detergente') || n.includes('suavizante') || n.includes('lejia') || n.includes('lavavajilla')) return 'bi-stars';
+    if (n.includes('papel')) return 'bi-file-earmark-text-fill';
+
+    if (n.includes('jabon') || n.includes('champu') || n.includes('bucal') || n.includes('panal')) return 'bi-shield-plus';
+
+    if (n.includes('crema') || n.includes('hielo') || n.includes('vasito') || n.includes('helado')) return 'bi-snow2';
+
+    if (n.includes('cuaderno') || n.includes('lapicero') || n.includes('papeleria') || n.includes('util')) return 'bi-pencil-fill';
+
+    if (n.includes('descartable') || n.includes('bolsa')) return 'bi-bag-check-fill';
+    if (n.includes('ferreteria')) return 'bi-tools';
+
+    if (n.includes('verdura') || n.includes('tuberculo') || n.includes('fruta')) return 'bi-apple';
+
+    if (n.includes('bebida')) return 'bi-cup-straw';
+    if (n.includes('golosina')) return 'bi-cookie';
+    if (n.includes('abarrote')) return 'bi-basket3-fill';
+    if (n.includes('lacteo')) return 'bi-egg-fried';
+    if (n.includes('panaderia') || n.includes('pasteleria')) return 'bi-cake2-fill';
+    if (n.includes('limpieza')) return 'bi-bucket-fill';
+    if (n.includes('cuidado personal')) return 'bi-heart-pulse-fill';
+    if (n.includes('bazar')) return 'bi-shop-window';
+
+    return 'bi-tag-fill';
+  }
+
+  obtenerEstiloPlaceholder(prod: any): { icono: string; bg: string; color: string } {
+    const subNombre = prod?.categoria?.nombre || '';
+    const padreNombre = prod?.categoria?.categoriaPadre?.nombre || '';
+    const texto = this.normalizarTexto(`${padreNombre} ${subNombre} ${prod?.nombre || ''}`);
+    const icono = this.obtenerIconoCategoria(subNombre || padreNombre || prod?.nombre || '');
+
+    if (texto.includes('energizante')) return { icono, bg: '#18181b', color: '#4ade80' };
+    if (texto.includes('agua')) return { icono, bg: '#e0f2fe', color: '#0284c7' };
+    if (texto.includes('jugo')) return { icono, bg: '#ffedd5', color: '#ea580c' };
+    if (texto.includes('rehidratante')) return { icono, bg: '#dbeafe', color: '#2563eb' };
+    if (texto.includes('bebida') || texto.includes('gaseosa')) return { icono, bg: '#fef3c7', color: '#d97706' };
+    if (texto.includes('helado')) return { icono, bg: '#cffafe', color: '#0891b2' };
+    if (texto.includes('snack') || texto.includes('golosina') || texto.includes('galleta')) return { icono, bg: '#fce7f3', color: '#db2777' };
+    if (texto.includes('abarrote')) return { icono, bg: '#fef9c3', color: '#ca8a04' };
+    if (texto.includes('lacteo') || texto.includes('huevo')) return { icono, bg: '#f1f5f9', color: '#475569' };
+    if (texto.includes('panaderia')) return { icono, bg: '#fde68a', color: '#92400e' };
+    if (texto.includes('limpieza')) return { icono, bg: '#e0e7ff', color: '#4f46e5' };
+    if (texto.includes('cuidado personal')) return { icono, bg: '#fae8ff', color: '#c026d3' };
+    if (texto.includes('util')) return { icono, bg: '#ede9fe', color: '#7c3aed' };
+    if (texto.includes('fruta') || texto.includes('verdura')) return { icono, bg: '#dcfce7', color: '#16a34a' };
+
+    return { icono: 'bi-box-seam', bg: '#f3f4f6', color: '#6b7280' };
+  }
+
+  get marcasDeSubcategoria() {
+    if (this.subcategoriaSeleccionadaId === null) return [];
+    const sub = this.categorias.find(c => Number(c.id) === Number(this.subcategoriaSeleccionadaId));
+    const nombreSub = this.normalizarTexto(sub?.nombre || '');
+    if (!nombreSub) return [];
+
+    return this.marcasDestacadas.filter(m => nombreSub.includes(m.subclave));
+  }
+
+  mostrarPopupExito(mensaje: string): void {
+    this.popupError = '';
+    this.popupExito = mensaje;
+    if (this.timerExito) {
+      clearTimeout(this.timerExito);
+    }
+    this.cdr.detectChanges();
+    this.timerExito = setTimeout(() => {
+      this.popupExito = '';
+      this.cdr.detectChanges();
+    }, 2200);
+  }
+
+  mostrarPopupError(mensaje: string): void {
+    this.popupExito = '';
+    this.popupError = mensaje;
+    this.cdr.detectChanges();
+  }
+
+  cerrarPopupError(): void {
+    this.popupError = '';
+    this.cdr.detectChanges();
+  }
+
+  cargarDatos(): void {
+    this.api.listarProductosActivos().subscribe(data => {
+      this.productos = data || [];
+      this.sincronizarItemsConCatalogo();
+      this.cdr.detectChanges();
+    });
+    this.api.listarCategorias().subscribe(data => {
+      this.categorias = data || [];
+      this.cdr.detectChanges();
+    });
+    this.api.listarClientesFiado().subscribe(data => {
+      this.clientes = data || [];
+      this.cdr.detectChanges();
+    });
+  }
+
+  cargarBusquedasRecientes(): void {
+    try {
+      const guardado = localStorage.getItem(this.STORAGE_KEY_BUSQUEDAS);
+      this.busquedasRecientes = guardado ? JSON.parse(guardado) : [];
+    } catch {
+      this.busquedasRecientes = [];
+    }
+  }
+
+  guardarBusquedaReciente(termino?: string): void {
+    const limpio = (termino ?? this.busqueda).trim();
+    if (limpio.length < 2) {
+      this.mostrarRecientes = false;
+      return;
+    }
+
+    const normalizadoNuevo = this.normalizarTexto(limpio);
+    this.busquedasRecientes = [
+      limpio,
+      ...this.busquedasRecientes.filter(b => this.normalizarTexto(b) !== normalizadoNuevo)
+    ].slice(0, 6);
+
+    try {
+      localStorage.setItem(this.STORAGE_KEY_BUSQUEDAS, JSON.stringify(this.busquedasRecientes));
+    } catch {}
+
+    this.mostrarRecientes = false;
+    this.cdr.detectChanges();
+  }
+
+  aplicarBusquedaReciente(termino: string): void {
+    this.busqueda = termino;
+    this.guardarBusquedaReciente(termino);
+    this.cdr.detectChanges();
+  }
+
+  eliminarBusquedaReciente(termino: string, event: Event): void {
+    event.stopPropagation();
+    this.busquedasRecientes = this.busquedasRecientes.filter(b => b !== termino);
+    try {
+      localStorage.setItem(this.STORAGE_KEY_BUSQUEDAS, JSON.stringify(this.busquedasRecientes));
+    } catch {}
+    this.cdr.detectChanges();
+  }
+
+  limpiarHistorialBusquedas(event: Event): void {
+    event.stopPropagation();
+    this.busquedasRecientes = [];
+    localStorage.removeItem(this.STORAGE_KEY_BUSQUEDAS);
+    this.mostrarRecientes = false;
+    this.cdr.detectChanges();
+  }
+
+  ocultarRecientesConRetraso(): void {
+    setTimeout(() => {
+      this.mostrarRecientes = false;
+      this.cdr.detectChanges();
+    }, 180);
+  }
+
+  normalizarTexto(texto: string): string {
+    return (texto || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  slugify(texto: string): string {
+    return this.normalizarTexto(texto)
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  }
+
+  obtenerSubcarpetaProducto(prod: any): string | null {
+    const texto = this.normalizarTexto(
+      `${prod?.categoria?.categoriaPadre?.nombre || ''} ${prod?.categoria?.nombre || ''} ${prod?.nombre || ''}`
+    );
+
+    if (texto.includes('agua')) return 'aguas';
+    if (
+      texto.includes('gaseosa') ||
+      texto.includes('inca kola') ||
+      texto.includes('coca cola') ||
+      texto.includes('concordia') ||
+      texto.includes('cool fresh') ||
+      texto.includes('kr') ||
+      texto.includes('oro') ||
+      texto.includes('guaranita') ||
+      texto.includes('guarana') ||
+      texto.includes('fanta') ||
+      texto.includes('pepsi')
+    ) {
+      return 'gaseosas';
+    }
+
+    return null;
+  }
+
+  obtenerCandidatasImagenProducto(prod: any): string[] {
+    const rutas: string[] = [];
+
+    if (prod?.imagenUrl) {
+      rutas.push(prod.imagenUrl);
+    }
+
+    const slug = this.slugify(prod?.nombre || '');
+    if (!slug) return rutas;
+
+    const carpeta = this.obtenerSubcarpetaProducto(prod);
+    if (carpeta) {
+      rutas.push(`/productos/${carpeta}/${slug}.png`);
+      rutas.push(`/productos/${carpeta}/${slug}.jpg`);
+      rutas.push(`/productos/${carpeta}/${slug}.jpeg`);
+      rutas.push(`/productos/${carpeta}/${slug}.webp`);
+    }
+
+    rutas.push(`/productos/${slug}.png`);
+    rutas.push(`/productos/${slug}.jpg`);
+    rutas.push(`/productos/${slug}.jpeg`);
+    rutas.push(`/productos/${slug}.webp`);
+
+    return Array.from(new Set(rutas));
+  }
+
+  get categoriasPrincipales() {
+    return this.categorias.filter(c => !c.categoriaPadre);
+  }
+
+  get subcategoriasActivas() {
+    if (this.categoriaSeleccionadaId === null) {
+      return [];
+    }
+    return this.categorias.filter(c => Number(c.categoriaPadre?.id) === Number(this.categoriaSeleccionadaId));
+  }
+
+  seleccionarCategoria(id: number | null): void {
+    this.categoriaSeleccionadaId = id;
+    this.subcategoriaSeleccionadaId = null;
+    this.marcaSeleccionada = null;
+    this.cdr.detectChanges();
+  }
+
+  seleccionarSubcategoria(id: number | null): void {
+    this.subcategoriaSeleccionadaId = id;
+    this.marcaSeleccionada = null;
+    this.cdr.detectChanges();
+  }
+
+  seleccionarMarca(filtro: string | null): void {
+    this.marcaSeleccionada = this.marcaSeleccionada === filtro ? null : filtro;
+    this.cdr.detectChanges();
+  }
+
+  limpiarFiltros(): void {
+    this.busqueda = '';
+    this.categoriaSeleccionadaId = null;
+    this.subcategoriaSeleccionadaId = null;
+    this.marcaSeleccionada = null;
+    this.mostrarRecientes = false;
+    this.cdr.detectChanges();
+  }
+
+  private resolverNombrePadreDeProducto(prod: any): string {
+    if (prod?.categoria?.categoriaPadre?.nombre) {
+      return prod.categoria.categoriaPadre.nombre;
+    }
+    const padreId = prod?.categoria?.categoriaPadre?.id ?? prod?.categoria?.categoriaPadreId ?? null;
+    if (padreId != null) {
+      const padre = this.categorias.find(c => Number(c.id) === Number(padreId));
+      if (padre?.nombre) return padre.nombre;
+    }
+    return '';
+  }
+
+  get productosFiltrados() {
+    const textoNormalizado = this.normalizarTexto(this.busqueda);
+    const palabrasBusqueda = textoNormalizado ? textoNormalizado.split(/\s+/) : [];
+
+    return this.productos.filter(p => {
+      const nombrePadre = this.resolverNombrePadreDeProducto(p);
+      const indiceBusqueda = this.normalizarTexto(
+        `${p.nombre} ${p.categoria?.nombre || ''} ${nombrePadre} ${p.codigoBarras || ''}`
+      );
+
+      if (palabrasBusqueda.length > 0) {
+        const coincideTodas = palabrasBusqueda.every(palabra => indiceBusqueda.includes(palabra));
+        if (!coincideTodas) return false;
+      }
+
+      if (this.marcaSeleccionada) {
+        const filtroMarca = this.normalizarTexto(this.marcaSeleccionada);
+        if (!indiceBusqueda.includes(filtroMarca)) return false;
+      }
+
+      if (this.subcategoriaSeleccionadaId !== null) {
+        return Number(p.categoria?.id) === Number(this.subcategoriaSeleccionadaId);
+      }
+
+      if (this.categoriaSeleccionadaId !== null) {
+        const catId = Number(p.categoria?.id);
+        const padreId = Number(p.categoria?.categoriaPadre?.id ?? p.categoria?.categoriaPadreId ?? 0);
+        return catId === Number(this.categoriaSeleccionadaId) || padreId === Number(this.categoriaSeleccionadaId);
+      }
+
+      return true;
+    });
+  }
+
+  obtenerRutaImagenReal(prod: any): string | null {
+    const candidatos = this.obtenerCandidatasImagenProducto(prod);
+
+    for (const ruta of candidatos) {
+      if (!this.imagenesFallidas.has(ruta)) {
+        return ruta;
+      }
+    }
+
+    return null;
+  }
+
+  onErrorImagen(ruta: string | null): void {
+    if (ruta) {
+      this.imagenesFallidas.add(ruta);
+      this.cdr.detectChanges();
+    }
+  }
+
+  obtenerFormato(prod: any): string {
+    const matchFormato = (prod.nombre || '').match(/(\d+[\.,]?\d*\s*(ml|l|g|kg))/i);
+    return matchFormato ? matchFormato[0].toUpperCase() : (prod.unidadMedida || 'UN');
+  }
+
+  obtenerClaseStock(stock: any): string {
+    const cantidad = Number(stock ?? 0);
+    if (cantidad <= 0) return 'stock-cero';
+    if (cantidad <= 5) return 'stock-bajo';
+    if (cantidad <= 20) return 'stock-medio';
+    return 'stock-alto';
+  }
+
+  cantidadEnCarrito(productoId: number): number {
+    const item = this.carrito.find(i => i.producto.id === productoId);
+    return item ? item.cantidad : 0;
+  }
+
+  agregarAlCarrito(producto: any): void {
+    const stockDisp = Number(producto.stockActual ?? 0);
+    if (stockDisp <= 0) {
+      this.mostrarPopupError('Este producto no tiene stock disponible.');
+      return;
+    }
+
+    if (this.busqueda.trim().length >= 2) {
+      this.guardarBusquedaReciente(this.busqueda);
+    }
+
+    const existente = this.carrito.find(item => item.producto.id === producto.id);
+    if (existente) {
+      if (existente.cantidad >= stockDisp) {
+        this.mostrarPopupError(`Solo quedan ${stockDisp} unidad(es) de ${producto.nombre}.`);
+        return;
+      }
+      existente.cantidad += 1;
+    } else {
+      this.carrito.push({
+        producto: producto,
+        cantidad: 1,
+        precioUnitario: producto.precioVentaActual
+      });
+    }
+    this.sincronizarCarrito();
+    this.cdr.detectChanges();
+  }
+
+  restarProductoCatalogo(producto: any): void {
+    const existente = this.carrito.find(item => item.producto.id === producto.id);
+    if (!existente) return;
+    this.cambiarCantidad(existente, -1);
+  }
+
+  cambiarCantidad(item: any, delta: number): void {
+    const stockDisp = Number(item.producto.stockActual ?? 0);
+    if (delta > 0 && item.cantidad >= stockDisp) {
+      this.mostrarPopupError(`Solo quedan ${stockDisp} unidad(es) disponibles.`);
+      return;
+    }
+    item.cantidad = Math.round((item.cantidad + delta) * 1000) / 1000;
+    if (item.cantidad <= 0) {
+      this.eliminarDelCarrito(item);
+      return;
+    }
+    this.sincronizarCarrito();
+    this.cdr.detectChanges();
+  }
+
+  fijarCantidad(item: any, valor: number): void {
+    item.cantidad = valor;
+    this.sincronizarCarrito();
+    this.cdr.detectChanges();
+  }
+
+  eliminarDelCarrito(item: any): void {
+    this.carrito = this.carrito.filter(i => i.producto.id !== item.producto.id);
+    if (this.carrito.length === 0) {
+      this.cerrarCarrito();
+    }
+    this.sincronizarCarrito();
+    this.cdr.detectChanges();
+  }
+
+  get totalItemsCarrito(): number {
+    return this.carrito.reduce((sum, item) => sum + item.cantidad, 0);
+  }
+
+  get totalVenta(): number {
+    return this.carrito.reduce((sum, item) => sum + item.cantidad * item.precioUnitario, 0);
+  }
+
+  get vuelto(): number {
+    if (!this.montoRecibido || this.montoRecibido <= this.totalVenta) return 0;
+    return this.montoRecibido - this.totalVenta;
+  }
+
+  confirmarVenta(): void {
+    if (this.carrito.length === 0) return;
+
+    const esFiado = this.tipoPago === 'FIADO';
+    if (esFiado && !this.clienteSeleccionadoId) {
+      this.mostrarPopupError('Selecciona un vecino para registrar el fiado.');
+      return;
+    }
+
+    if (!esFiado && this.metodoPago === 'EFECTIVO') {
+      const recibido = Math.round(Number(this.montoRecibido ?? 0) * 100) / 100;
+      const total = Math.round(this.totalVenta * 100) / 100;
+
+      if (recibido <= 0) {
+        this.mostrarPopupError('Ingresa el monto en efectivo recibido del cliente.');
+        return;
+      }
+
+      if (recibido < total) {
+        this.mostrarPopupError(
+          `El monto recibido (S/ ${recibido.toFixed(2)}) es menor al total de la venta (S/ ${total.toFixed(2)}).`
+        );
+        return;
+      }
+    }
+
+    this.guardando = true;
+    const listaItems = this.carrito.map(item => ({
+      productoId: item.producto.id,
+      cantidad: item.cantidad,
+      precioUnitario: item.precioUnitario
+    }));
+
+    const payload = {
+      metodoPago: esFiado ? 'FIADO' : this.metodoPago,
+      clienteFiadoId: esFiado ? Number(this.clienteSeleccionadoId) : null,
+      items: listaItems
+    };
+
+    this.api.registrarVenta(payload).subscribe({
+      next: () => {
+        this.carrito = [];
+        this.cerrarCarrito();
+        this.montoRecibido = null;
+        this.tipoPago = 'CONTADO';
+        this.metodoPago = 'EFECTIVO';
+        this.clienteSeleccionadoId = null;
+        this.mostrarFormNuevoClienteFiado = false;
+        this.guardando = false;
+        this.carritoState.limpiarCarrito();
+        this.cargarDatos();
+        this.mostrarPopupExito(esFiado ? 'Fiado registrado' : 'Venta exitosa');
+      },
+      error: (err) => {
+        this.guardando = false;
+        const msg =
+          typeof err?.error === 'string'
+            ? err.error
+            : err?.error?.message || 'No se pudo registrar la venta.';
+        this.mostrarPopupError(msg);
+      }
+    });
+  }
+}
