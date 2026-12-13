@@ -3,16 +3,21 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { SesionAvisoService } from '../services/sesion-aviso.service';
+
+let mostrandoAvisoSesionExpirada = false;
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
+  const sesionAviso = inject(SesionAvisoService);
   const router = inject(Router);
+
   const esLogin = req.url.includes('/api/auth/login');
   const esApiLocal = req.url.includes(':8080/api/') || req.url.includes('/api/');
   const token = authService.obtenerToken();
 
   const peticionConAuth =
-    token && !esLogin && esApiLocal
+    token && !esLogin && esApiLocal && !req.headers.has('Authorization')
       ? req.clone({
           setHeaders: {
             Authorization: `Bearer ${token}`
@@ -22,10 +27,21 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(peticionConAuth).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (!esLogin && error.status === 401) {
-        authService.cerrarSesion(true);
-        router.navigate(['/login'], { queryParams: { expired: '1' } });
+      const sesionExpirada = !esLogin && (error.status === 401 || error.status === 403);
+
+      if (sesionExpirada && !mostrandoAvisoSesionExpirada) {
+        mostrandoAvisoSesionExpirada = true;
+
+        authService.cerrarSesion(false);
+        sesionAviso.mostrar('Sesión expirada, vuelva a iniciar sesión.', 'Sesión expirada');
+
+        router.navigate(['/login'], { queryParams: { expired: '1' } }).finally(() => {
+          setTimeout(() => {
+            mostrandoAvisoSesionExpirada = false;
+          }, 500);
+        });
       }
+
       return throwError(() => error);
     })
   );

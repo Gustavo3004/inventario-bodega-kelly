@@ -2,11 +2,12 @@ import { Component, HostListener, computed, inject } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './services/auth.service';
+import { AvisoModalComponent } from './components/aviso-modal.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgClass],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgClass, AvisoModalComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
