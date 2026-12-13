@@ -21,3 +21,4 @@ node_modules/
 .DS_Store
 .env
 >>>>>>> 0ce8b48be74c5f61b0ff12e62dce5db5cff22a93
+application-local.properties
