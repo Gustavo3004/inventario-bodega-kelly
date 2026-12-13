@@ -1,0 +1,466 @@
+<div class="cm-wrap" (click)="cerrarTodoDesplegable()">
+  <header class="cm-header">
+    <div>
+      <span class="cm-kicker">Solo ADMIN · Control de costos</span>
+      <h2><i class="bi bi-truck me-2"></i>Compras mayoristas</h2>
+      <p>
+        Total registrado: <strong>S/ {{ totalInvertido() | number:'1.2-2' }}</strong>
+      </p>
+    </div>
+    <div class="cm-header-actions">
+      <button type="button" class="btn-ver-proveedores" (click)="$event.stopPropagation(); abrirModalListaProveedores()">
+        <i class="bi bi-people me-1"></i>Ver proveedores
+      </button>
+      <button type="button" class="btn-nuevo-proveedor" (click)="$event.stopPropagation(); abrirModalProveedor()">
+        <i class="bi bi-person-plus me-1"></i>Nuevo proveedor
+      </button>
+      <button type="button" class="btn-nueva-compra" (click)="$event.stopPropagation(); abrirModal()">
+        <i class="bi bi-plus-lg me-1"></i>Nueva compra
+      </button>
+    </div>
+  </header>
+
+  <div class="cm-search-box">
+    <i class="bi bi-search"></i>
+    <input
+      type="search"
+      placeholder="Buscar producto, mayorista o boleta..."
+      [ngModel]="busqueda()"
+      (ngModelChange)="busqueda.set($event)"
+    />
+  </div>
+
+  <div class="cm-lista">
+    @for (c of comprasFiltradas(); track c.id) {
+      <article class="cm-card">
+        <div class="cm-card-top">
+          <div>
+            <div class="cm-mayorista">{{ c.mayorista }}</div>
+            <div class="cm-meta">
+              <i class="bi bi-calendar3 me-1"></i>{{ c.fecha }}
+              @if (c.nota) {
+                <span> · {{ c.nota }}</span>
+              }
+            </div>
+          </div>
+          <div class="cm-right">
+            <span class="cm-total">S/ {{ c.total | number:'1.2-2' }}</span>
+            <button type="button" class="btn-del" (click)="$event.stopPropagation(); pedirConfirmarEliminarCompra(c)" title="Eliminar registro">
+              <i class="bi bi-trash3"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="cm-items">
+          @for (it of c.items; track $index) {
+            <div class="cm-item-row">
+              <span>
+                <strong>{{ it.unidades }} und.</strong> · {{ it.producto }}
+                <small>(Paquete: S/ {{ it.costoPaquete | number:'1.2-2' }})</small>
+              </span>
+              <strong>S/ {{ it.costoPaquete | number:'1.2-2' }}</strong>
+            </div>
+          }
+        </div>
+      </article>
+    } @empty {
+      <div class="cm-vacio">
+        <i class="bi bi-receipt"></i>
+        <p>Aún no hay compras mayoristas registradas.</p>
+      </div>
+    }
+  </div>
+
+  @if (mostrarModalListaProveedores()) {
+    <div class="cm-backdrop" (click)="cerrarModalListaProveedores()">
+      <div class="cm-modal cm-modal-sm" (click)="$event.stopPropagation()">
+        <div class="cm-modal-top">
+          <h3>Proveedores actuales ({{ proveedores().length }})</h3>
+          <button type="button" class="btn-close-x" (click)="cerrarModalListaProveedores()" title="Cerrar ventana">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (errorListaProvMsg()) {
+          <div class="cm-error">{{ errorListaProvMsg() }}</div>
+        }
+
+        <div class="cm-prov-lista">
+          @for (prov of proveedores(); track prov.id) {
+            <div class="cm-prov-row">
+              <div class="cm-prov-info">
+                <div class="cm-prov-nombre">{{ prov.nombre }}</div>
+                @if (prov.telefono || prov.referencia) {
+                  <div class="cm-prov-sub">
+                    @if (prov.telefono) {
+                      <span><i class="bi bi-telephone me-1"></i>{{ prov.telefono }}</span>
+                    }
+                    @if (prov.telefono && prov.referencia) {
+                      <span> · </span>
+                    }
+                    @if (prov.referencia) {
+                      <span>{{ prov.referencia }}</span>
+                    }
+                  </div>
+                }
+              </div>
+              <div class="cm-prov-acciones">
+                <button
+                  type="button"
+                  class="btn-prov-usar"
+                  title="Usar en nueva compra"
+                  (click)="usarProveedorEnCompra(prov)"
+                >
+                  Usar
+                </button>
+                <button
+                  type="button"
+                  class="btn-del"
+                  title="Eliminar proveedor"
+                  (click)="$event.stopPropagation(); pedirConfirmarEliminarProveedor(prov)"
+                >
+                  <i class="bi bi-trash3"></i>
+                </button>
+              </div>
+            </div>
+          } @empty {
+            <div class="cm-vacio">
+              <i class="bi bi-people"></i>
+              <p>No hay proveedores registrados todavía.</p>
+            </div>
+          }
+        </div>
+
+        <div class="cm-modal-actions mt-3">
+          <button type="button" class="btn-bw-solid flex1" (click)="cerrarModalListaProveedores()">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (mostrarModalProveedor()) {
+    <div class="cm-backdrop" (click)="cerrarModalProveedor()">
+      <div class="cm-modal cm-modal-sm" (click)="$event.stopPropagation()">
+        <div class="cm-modal-top">
+          <h3>Nuevo proveedor</h3>
+          <button type="button" class="btn-close-x" (click)="cerrarModalProveedor()" title="Cerrar ventana">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (errorProveedorMsg()) {
+          <div class="cm-error">{{ errorProveedorMsg() }}</div>
+        }
+
+        <label>Nombre del proveedor *</label>
+        <input
+          type="text"
+          placeholder="Ej. Distribuidora Norte"
+          [ngModel]="nuevoProveedorNombre()"
+          (ngModelChange)="nuevoProveedorNombre.set($event)"
+        />
+
+        <label>Teléfono / WhatsApp</label>
+        <input
+          type="text"
+          placeholder="Opcional"
+          [ngModel]="nuevoProveedorTelefono()"
+          (ngModelChange)="nuevoProveedorTelefono.set($event)"
+        />
+
+        <label>Referencia / Rubro</label>
+        <input
+          type="text"
+          placeholder="Ej. Bebidas, abarrotes o snacks"
+          [ngModel]="nuevoProveedorReferencia()"
+          (ngModelChange)="nuevoProveedorReferencia.set($event)"
+        />
+
+        <div class="cm-modal-actions mt-3">
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarModalProveedor()">Cancelar</button>
+          <button
+            type="button"
+            class="btn-add-prod flex1"
+            [disabled]="guardandoProveedor()"
+            (click)="guardarNuevoProveedor()"
+          >
+            {{ guardandoProveedor() ? 'Guardando...' : 'Guardar proveedor' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (mostrarModal()) {
+    <div class="cm-backdrop" (click)="cerrarTodoDesplegable()">
+      <div class="cm-modal" (click)="cerrarTodoDesplegable()">
+        <div class="cm-modal-top">
+          <h3>Registrar compra mayorista</h3>
+          <button type="button" class="btn-close-x" (click)="cerrarModal()" title="Cerrar ventana">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="cm-error">{{ errorMsg() }}</div>
+        }
+
+        <div class="cm-grid-2">
+          <div class="cm-prod-search" (click)="$event.stopPropagation()">
+            <div class="cm-prod-head">
+              <label class="cm-mini-label">Mayorista / Proveedor *</label>
+              @if (mostrarListaProveedores()) {
+                <button
+                  type="button"
+                  class="cm-cerrar-lista"
+                  (mousedown)="$event.preventDefault(); cerrarListaProveedores()"
+                >
+                  Cerrar lista
+                </button>
+              }
+            </div>
+
+            <div
+              class="cm-input-lupa-box"
+              [class.cm-input-lupa-activa]="mostrarListaProveedores()"
+              (click)="abrirListaProveedores(provInput)"
+            >
+              <input
+                #provInput
+                type="text"
+                placeholder="Buscar o elegir proveedor..."
+                [ngModel]="mayorista()"
+                (focus)="abrirListaProveedores()"
+                (ngModelChange)="onEscribirProveedor($event)"
+              />
+              <button
+                type="button"
+                class="cm-lupa-btn"
+                title="Mostrar proveedores"
+                (mousedown)="$event.preventDefault();$event.stopPropagation(); abrirListaProveedores(provInput)"
+              >
+                <i class="bi bi-search"></i>
+              </button>
+            </div>
+
+            @if (mostrarListaProveedores()) {
+              <div class="cm-sugerencias">
+                @for (prov of proveedoresFiltrados(); track prov.id) {
+                  <button
+                    type="button"
+                    class="cm-sugerencia-item"
+                    (mousedown)="$event.preventDefault(); seleccionarProveedorLista(prov)"
+                  >
+                    <span>{{ prov.nombre }}</span>
+                    @if (prov.referencia) {
+                      <small>{{ prov.referencia }}</small>
+                    }
+                  </button>
+                } @empty {
+                  <div class="cm-sugerencia-vacia">
+                    Sin proveedores coincidentes
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div>
+            <label>Fecha</label>
+            <div class="cm-date-fake">
+              <span>{{ formatearFechaVisual(fechaCompra()) }}</span>
+              <i class="bi bi-calendar3"></i>
+              <input
+                type="date"
+                class="cm-date-native"
+                [ngModel]="fechaCompra()"
+                (ngModelChange)="fechaCompra.set($event)"
+              />
+            </div>
+          </div>
+        </div>
+
+        <label>Número de boleta</label>
+        <input
+          type="text"
+          class="cm-boleta-readonly"
+          [ngModel]="notaCompra()"
+          readonly
+          tabindex="-1"
+          (mousedown)="$event.preventDefault()"
+        />
+
+        <div class="cm-items-header">
+          <span>Productos comprados ({{ itemsBorrador().length }})</span>
+          <button type="button" class="btn-add-prod btn-sm" (click)="$event.stopPropagation(); agregarFilaItem()">
+            <i class="bi bi-plus-lg me-1"></i>Agregar producto
+          </button>
+        </div>
+
+        @for (item of itemsBorrador(); track item.uid; let i = $index) {
+          <div class="cm-draft-row">
+            <div class="cm-prod-search" (click)="$event.stopPropagation()">
+              <div class="cm-prod-head">
+                <label class="cm-mini-label">Producto #{{ i + 1 }} *</label>
+                @if (filaBuscandoUid() === item.uid) {
+                  <button
+                    type="button"
+                    class="cm-cerrar-lista"
+                    (mousedown)="$event.preventDefault(); cerrarBuscadorSiAbierto()"
+                  >
+                    Cerrar lista
+                  </button>
+                }
+              </div>
+
+              <div
+                class="cm-input-lupa-box"
+                [class.cm-input-lupa-activa]="filaBuscandoUid() === item.uid"
+                (click)="activarReemplazoProducto(item.uid, prodInput)"
+              >
+                <input
+                  #prodInput
+                  type="text"
+                  placeholder="Buscar nombre de producto..."
+                  [ngModel]="item.producto"
+                  (focus)="abrirBuscadorFila(item.uid)"
+                  (ngModelChange)="onEscribirProducto(item.uid, $event)"
+                />
+                <button
+                  type="button"
+                  class="cm-lupa-btn"
+                  title="Buscar o reemplazar producto"
+                  (mousedown)="$event.preventDefault();$event.stopPropagation(); activarReemplazoProducto(item.uid, prodInput)"
+                >
+                  <i class="bi bi-search"></i>
+                </button>
+              </div>
+
+              @if (filaBuscandoUid() === item.uid) {
+                <div class="cm-sugerencias">
+                  @for (prod of obtenerSugerenciasFila(item.uid, item.producto); track prod.nombre) {
+                    <button
+                      type="button"
+                      class="cm-sugerencia-item"
+                      (mousedown)="$event.preventDefault(); seleccionarProductoBD(item.uid, prod)"
+                    >
+                      <span>{{ prod.nombre }}</span>
+                      @if (prod.costoPaquete > 0) {
+                        <small>{{ prod.unidades }} und. · S/ {{ prod.costoPaquete | number:'1.2-2' }}</small>
+                      }
+                    </button>
+                  } @empty {
+                    <div class="cm-sugerencia-vacia">
+                      @if (productosBD().length === 0) {
+                        Sin productos cargados de BD (puedes escribir el nombre directo)
+                      } @else {
+                        Sin coincidencias (se guardará el nombre escrito)
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+
+            <div class="cm-draft-nums">
+              <div>
+                <label class="cm-mini-label">Unidades</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  [ngModel]="item.unidades"
+                  (ngModelChange)="onCambiarUnidades(item.uid, $event)"
+                />
+              </div>
+              <div>
+                <label class="cm-mini-label">Costo paquete (S/)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.10"
+                  [ngModel]="item.costoPaquete"
+                  (ngModelChange)="onCambiarCosto(item.uid, $event)"
+                />
+              </div>
+              <button
+                type="button"
+                class="btn-vaciar-fila"
+                title="Limpiar fila"
+                aria-label="Limpiar fila"
+                (click)="$event.stopPropagation(); vaciarFilaItem(item.uid, prodInput)"
+              >
+                <i class="bi bi-brush"></i>
+              </button>
+            </div>
+          </div>
+        }
+
+        <div class="cm-total-box cm-total-centrado">
+          <div class="cm-total-top">
+            <label for="totalCompraInput" class="cm-total-label">Total compra (S/)</label>
+            @if (totalEditadoManualmente()) {
+              <button type="button" class="cm-link-auto" (click)="recalcularTotalDesdeFilas()">
+                Calcular automático
+              </button>
+            } @else {
+              <span class="cm-auto-tag">Automático</span>
+            }
+          </div>
+          <input
+            id="totalCompraInput"
+            type="number"
+            min="0"
+            step="0.10"
+            class="cm-total-input"
+            [ngModel]="totalCompra()"
+            (ngModelChange)="onCambiarTotalManual($event)"
+          />
+        </div>
+
+        <div class="cm-modal-actions">
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarModal()">Cancelar</button>
+          <button type="button" class="btn-bw-solid flex1" (click)="guardarCompra()">Guardar compra</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (confirmacionEliminar()) {
+    <div class="cm-backdrop" (click)="cancelarConfirmacionEliminar()">
+      <div class="cm-modal cm-modal-sm" (click)="$event.stopPropagation()">
+        <div class="cm-modal-top">
+          <h3>{{ confirmacionEliminar()!.titulo }}</h3>
+          <button type="button" class="btn-close-x" (click)="cancelarConfirmacionEliminar()" title="Cerrar ventana">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        <p class="cm-confirm-texto">{{ confirmacionEliminar()!.mensaje }}</p>
+
+        <div class="cm-modal-actions mt-3">
+          <button
+            type="button"
+            class="btn-bw-outline flex1"
+            [disabled]="eliminandoRegistro()"
+            (click)="cancelarConfirmacionEliminar()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn-confirm-borrar flex1"
+            [disabled]="eliminandoRegistro()"
+            (click)="confirmarEliminacion()"
+          >
+            {{ eliminandoRegistro() ? 'Eliminando...' : 'Sí, eliminar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (exitoMsg()) {
+    <div class="cm-toast"><i class="bi bi-check-circle me-1"></i>{{ exitoMsg() }}</div>
+  }
+</div>

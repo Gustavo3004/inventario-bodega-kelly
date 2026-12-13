@@ -1,0 +1,76 @@
+<div class="bk-login-wrap">
+  <div class="bk-login-card">
+    <div class="bk-login-head">
+      <div class="bk-login-emblem">
+        <i class="bi bi-shop"></i>
+      </div>
+      <div>
+        <div class="bk-login-kicker">Acceso al sistema</div>
+        <h1 class="bk-login-title">Bodega Kelly</h1>
+      </div>
+    </div>
+
+    @if (errorMsg()) {
+      <div class="bk-login-alert">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>{{ errorMsg() }}</span>
+      </div>
+    }
+
+    <form (ngSubmit)="iniciarSesion()" autocomplete="off">
+      <div class="bk-login-field">
+        <label for="bk-username" class="bk-login-label">Usuario o correo</label>
+        <input
+          id="bk-username"
+          type="text"
+          name="username"
+          [(ngModel)]="username"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+          class="bk-login-input"
+          required
+        />
+      </div>
+
+      <div class="bk-login-field">
+        <label for="bk-password" class="bk-login-label">Contraseña</label>
+        <div class="bk-password-wrap">
+          <input
+            id="bk-password"
+            [type]="verPassword() ? 'text' : 'password'"
+            name="password"
+            [(ngModel)]="password"
+            autocomplete="new-password"
+            class="bk-login-input bk-password-input"
+            required
+          />
+          <button
+            type="button"
+            class="bk-eye-btn"
+            (click)="toggleVerPassword()"
+            [attr.aria-label]="verPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+            [title]="verPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
+          >
+            <i class="bi" [class.bi-eye]="!verPassword()" [class.bi-eye-slash]="verPassword()"></i>
+          </button>
+        </div>
+      </div>
+
+      <button
+        type="submit"
+        [disabled]="cargando()"
+        class="bk-login-btn"
+      >
+        {{ cargando() ? 'Ingresando...' : 'Entrar' }}
+      </button>
+    </form>
+
+    <div class="bk-login-foot">
+      <span class="bk-login-foot-item">
+        <i class="bi bi-sun-fill"></i>
+        <span>Dios nos bendiga</span>
+      </span>
+    </div>
+  </div>
+</div>

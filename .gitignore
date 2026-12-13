@@ -1,0 +1,14 @@
+# Dependencias y compilados (Frontend / Angular y Backend / Java)
+node_modules/
+dist/
+.angular/
+target/
+.gradle/
+build/
+
+# Entornos, logs y archivos del sistema (macOS / IDEs)
+.DS_Store
+.env
+*.log
+.idea/
+.vscode/
