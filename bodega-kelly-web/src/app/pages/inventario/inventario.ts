@@ -1,8 +1,10 @@
-import { Component, OnInit, ViewChild, ElementRef, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subscription, merge } from 'rxjs';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { AuthService } from '../../services/auth.service';
+import { TiempoRealService } from '../../services/tiempo-real.service';
 
 @Component({
   selector: 'app-inventario',
@@ -11,10 +13,12 @@ import { AuthService } from '../../services/auth.service';
   templateUrl: './inventario.html',
   styleUrl: './inventario.css'
 })
-export class Inventario implements OnInit {
+export class Inventario implements OnInit, OnDestroy {
   private api = inject(BodegaApiService);
   private authService = inject(AuthService);
+  private tiempoReal = inject(TiempoRealService);
   public cdr = inject(ChangeDetectorRef);
+  private sseSub?: Subscription;
 
   @ViewChild('inputNombreNuevo') inputNombreNuevo?: ElementRef<HTMLInputElement>;
 
@@ -76,6 +80,30 @@ export class Inventario implements OnInit {
 
   ngOnInit(): void {
     this.cargarDatos();
+
+    this.sseSub = merge(
+      this.tiempoReal.escuchar('productos'),
+      this.tiempoReal.escuchar('compras'),
+      this.tiempoReal.escuchar('categorias')
+    ).subscribe(() => {
+      if (
+        !this.modalNuevoAbierto &&
+        !this.productoEditando &&
+        !this.productoAEliminar &&
+        !this.guardandoNuevo &&
+        !this.guardandoEdicion &&
+        !this.eliminando
+      ) {
+        this.cargarDatos();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
+    if (this.timerToast) {
+      clearTimeout(this.timerToast);
+    }
   }
 
   private parsearMonto(valor: any): number {

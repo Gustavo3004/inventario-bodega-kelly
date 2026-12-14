@@ -4,6 +4,7 @@ import com.bodegakelly.sistema_local.dto.AbonoFiadoDTO;
 import com.bodegakelly.sistema_local.model.ClienteFiado;
 import com.bodegakelly.sistema_local.repository.ClienteFiadoRepository;
 import com.bodegakelly.sistema_local.service.BodegaService;
+import com.bodegakelly.sistema_local.service.SseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +21,7 @@ public class FiadoController {
 
     private final ClienteFiadoRepository clienteFiadoRepo;
     private final BodegaService bodegaService;
+    private final SseService sseService;
 
     @GetMapping("/clientes")
     public List<ClienteFiado> listarClientes() {
@@ -45,6 +47,7 @@ public class FiadoController {
         cliente.setFechaActualizacion(LocalDateTime.now());
 
         ClienteFiado guardado = clienteFiadoRepo.save(cliente);
+        sseService.notificar("fiados");
         return ResponseEntity.ok(guardado);
     }
 
@@ -66,6 +69,7 @@ public class FiadoController {
             cliente.setFechaActualizacion(LocalDateTime.now());
 
             ClienteFiado actualizado = clienteFiadoRepo.save(cliente);
+            sseService.notificar("fiados");
             return ResponseEntity.ok(actualizado);
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -81,6 +85,7 @@ public class FiadoController {
             cliente.setActivo(false);
             cliente.setFechaActualizacion(LocalDateTime.now());
             clienteFiadoRepo.save(cliente);
+            sseService.notificar("fiados");
             return ResponseEntity.ok().build();
         }).orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -94,6 +99,7 @@ public class FiadoController {
     public ResponseEntity<?> registrarAbono(@RequestBody AbonoFiadoDTO dto) {
         try {
             ClienteFiado actualizado = bodegaService.registrarAbonoFiado(dto);
+            sseService.notificar("fiados");
             return ResponseEntity.ok(actualizado);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

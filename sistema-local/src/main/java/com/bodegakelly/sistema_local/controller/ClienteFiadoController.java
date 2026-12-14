@@ -4,6 +4,7 @@ import com.bodegakelly.sistema_local.model.ClienteFiado;
 import com.bodegakelly.sistema_local.model.MovimientoFiado;
 import com.bodegakelly.sistema_local.repository.ClienteFiadoRepository;
 import com.bodegakelly.sistema_local.repository.MovimientoFiadoRepository;
+import com.bodegakelly.sistema_local.service.SseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class ClienteFiadoController {
 
     private final ClienteFiadoRepository clienteRepo;
     private final MovimientoFiadoRepository movimientoRepo;
+    private final SseService sseService;
 
     @GetMapping
     public List<ClienteFiado> listar() {
@@ -33,7 +35,9 @@ public class ClienteFiadoController {
         if (cliente.getSaldoActual() == null) cliente.setSaldoActual(BigDecimal.ZERO);
         cliente.setActivo(true);
         cliente.setFechaActualizacion(LocalDateTime.now());
-        return clienteRepo.save(cliente);
+        ClienteFiado guardado = clienteRepo.save(cliente);
+        sseService.notificar("fiados");
+        return guardado;
     }
 
     @GetMapping("/{clienteId}/movimientos")
@@ -62,9 +66,10 @@ public class ClienteFiadoController {
 
         cliente.setSaldoActual(cliente.getSaldoActual().add(monto));
         cliente.setFechaActualizacion(LocalDateTime.now());
-        clienteRepo.save(cliente);
+        ClienteFiado actualizado = clienteRepo.save(cliente);
+        sseService.notificar("fiados");
 
-        return ResponseEntity.ok(cliente);
+        return ResponseEntity.ok(actualizado);
     }
 
     @PostMapping("/{clienteId}/abonos")
@@ -89,8 +94,9 @@ public class ClienteFiadoController {
         BigDecimal nuevoSaldo = cliente.getSaldoActual().subtract(monto);
         cliente.setSaldoActual(nuevoSaldo.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : nuevoSaldo);
         cliente.setFechaActualizacion(LocalDateTime.now());
-        clienteRepo.save(cliente);
+        ClienteFiado actualizado = clienteRepo.save(cliente);
+        sseService.notificar("fiados");
 
-        return ResponseEntity.ok(cliente);
+        return ResponseEntity.ok(actualizado);
     }
 }

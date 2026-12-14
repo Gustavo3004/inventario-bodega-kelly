@@ -1,12 +1,14 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subscription, merge } from 'rxjs';
 import {
   BodegaApiService,
   ClienteFiado,
   NuevoClienteFiadoDTO
 } from '../../services/bodega-api.service';
 import { CarritoStateService } from '../../services/carrito-state.service';
+import { TiempoRealService } from '../../services/tiempo-real.service';
 
 @Component({
   selector: 'app-vender',
@@ -18,7 +20,9 @@ import { CarritoStateService } from '../../services/carrito-state.service';
 export class Vender implements OnInit, OnDestroy {
   private api = inject(BodegaApiService);
   private carritoState = inject(CarritoStateService);
+  private tiempoReal = inject(TiempoRealService);
   public cdr = inject(ChangeDetectorRef);
+  private sseSub?: Subscription;
 
   @ViewChild('categoriasTrack') categoriasTrack?: ElementRef<HTMLElement>;
 
@@ -81,9 +85,20 @@ export class Vender implements OnInit, OnDestroy {
     this.restaurarEstadoCarrito();
     this.cargarBusquedasRecientes();
     this.cargarDatos();
+
+    this.sseSub = merge(
+      this.tiempoReal.escuchar('productos'),
+      this.tiempoReal.escuchar('categorias'),
+      this.tiempoReal.escuchar('fiados')
+    ).subscribe(() => {
+      if (!this.guardando && !this.guardandoClienteFiado) {
+        this.cargarDatos();
+      }
+    });
   }
 
   ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
     this.desbloquearScrollFondo();
     this.sincronizarCarrito();
   }

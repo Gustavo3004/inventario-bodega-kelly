@@ -452,4 +452,3 @@ INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, co
 SELECT * FROM proveedores;
 SELECT * FROM usuarios;
 SELECT * FROM ventas;
-SELECT * FROM proveedores;

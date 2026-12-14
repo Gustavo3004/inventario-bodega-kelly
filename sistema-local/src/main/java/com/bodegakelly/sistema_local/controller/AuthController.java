@@ -7,6 +7,7 @@ import com.bodegakelly.sistema_local.dto.RegisterRequest;
 import com.bodegakelly.sistema_local.model.Usuario;
 import com.bodegakelly.sistema_local.repository.UsuarioRepository;
 import com.bodegakelly.sistema_local.security.JwtService;
+import com.bodegakelly.sistema_local.service.SseService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,7 @@ public class AuthController {
     private final UsuarioRepository usuarioRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final SseService sseService;
 
     private Usuario obtenerSolicitante(Authentication authentication) {
         if (authentication == null || authentication.getName() == null) {
@@ -153,6 +155,7 @@ public class AuthController {
         nuevoUsuario.setActivo(true);
 
         usuarioRepository.save(nuevoUsuario);
+        sseService.notificar("usuarios");
 
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 Map.of(
@@ -228,6 +231,7 @@ public class AuthController {
 
         objetivo.setRol(nuevoRol);
         usuarioRepository.save(objetivo);
+        sseService.notificar("usuarios");
 
         return ResponseEntity.ok(Map.of(
                 "message", "Rol actualizado correctamente",
@@ -282,6 +286,7 @@ public class AuthController {
 
         objetivo.setActivo(nuevoEstado);
         usuarioRepository.save(objetivo);
+        sseService.notificar("usuarios");
 
         return ResponseEntity.ok(Map.of(
                 "message", nuevoEstado ? "Usuario activado" : "Usuario desactivado",
@@ -331,6 +336,7 @@ public class AuthController {
 
         objetivo.setPassword(passwordEncoder.encode(nuevaPassword));
         usuarioRepository.save(objetivo);
+        sseService.notificar("usuarios");
 
         return ResponseEntity.ok(Map.of(
                 "message", "Contraseña actualizada correctamente",
@@ -376,6 +382,7 @@ public class AuthController {
         }
 
         usuarioRepository.delete(objetivo);
+        sseService.notificar("usuarios");
 
         return ResponseEntity.ok(Map.of(
                 "message", "Usuario eliminado correctamente",

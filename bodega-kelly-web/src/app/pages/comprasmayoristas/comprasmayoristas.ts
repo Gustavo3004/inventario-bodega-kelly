@@ -2,9 +2,11 @@ import { Component, OnInit, OnDestroy, HostListener, inject, signal, computed } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { Subscription } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { Proveedor, ProveedorService } from '../../services/proveedor.service';
+import { TiempoRealService } from '../../services/tiempo-real.service';
 
 export interface ProductoReferenciaBD {
   id?: number | null;
@@ -54,8 +56,10 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly api = inject(BodegaApiService);
   private readonly proveedorService = inject(ProveedorService);
+  private readonly tiempoReal = inject(TiempoRealService);
   private readonly comprasUrl = `${environment.apiUrl}/api/compras-mayoristas`;
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
+  private sseSub?: Subscription;
   private siguienteUid = 1;
 
   compras = signal<RegistroCompraMayorista[]>([]);
@@ -151,6 +155,19 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.cargarProveedoresDesdeBD();
     this.cargarProductosDesdeBD();
 
+    this.sseSub = this.tiempoReal.escuchar('compras').subscribe(() => {
+      if (
+        !this.mostrarModal() &&
+        !this.mostrarModalProveedor() &&
+        !this.mostrarModalListaProveedores() &&
+        !this.confirmacionEliminar()
+      ) {
+        this.cargarComprasDesdeBD();
+        this.cargarProveedoresDesdeBD();
+        this.cargarProductosDesdeBD();
+      }
+    });
+
     this.refreshTimer = setInterval(() => {
       if (
         !this.mostrarModal() &&
@@ -165,6 +182,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer);
       this.refreshTimer = null;

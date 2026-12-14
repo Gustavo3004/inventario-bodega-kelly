@@ -1,6 +1,8 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Subscription, merge } from 'rxjs';
 import { BodegaApiService } from '../../services/bodega-api.service';
+import { TiempoRealService } from '../../services/tiempo-real.service';
 
 @Component({
   selector: 'app-resumen',
@@ -11,7 +13,9 @@ import { BodegaApiService } from '../../services/bodega-api.service';
 })
 export class Resumen implements OnInit, OnDestroy {
   private api = inject(BodegaApiService);
+  private tiempoReal = inject(TiempoRealService);
   public cdr = inject(ChangeDetectorRef);
+  private sseSub?: Subscription;
 
   resumen: any = {
     ventasHoy: 0,
@@ -29,12 +33,24 @@ export class Resumen implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.cargarDatos();
 
+    this.sseSub = merge(
+      this.tiempoReal.escuchar('ventas'),
+      this.tiempoReal.escuchar('productos'),
+      this.tiempoReal.escuchar('fiados'),
+      this.tiempoReal.escuchar('compras')
+    ).subscribe(() => {
+      if (!this.actualizando) {
+        this.cargarDatos();
+      }
+    });
+
     this.intervaloActualizacion = setInterval(() => {
       this.cargarDatos();
     }, 10000);
   }
 
   ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
     if (this.intervaloActualizacion) {
       clearInterval(this.intervaloActualizacion);
     }

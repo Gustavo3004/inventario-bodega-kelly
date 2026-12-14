@@ -1,6 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { AuthService, RegisterRequest, UsuarioItem } from '../../services/auth.service';
+import { TiempoRealService } from '../../services/tiempo-real.service';
 
 @Component({
   selector: 'app-cuenta',
@@ -9,10 +11,11 @@ import { AuthService, RegisterRequest, UsuarioItem } from '../../services/auth.s
   templateUrl: './cuenta.html',
   styleUrl: './cuenta.css'
 })
-export class Cuenta implements OnInit {
+export class Cuenta implements OnInit, OnDestroy {
   authService = inject(AuthService);
+  private tiempoReal = inject(TiempoRealService);
+  private sseSub?: Subscription;
 
-  // Cambio de contraseña
   passwordActual = '';
   passwordNueva = '';
   passwordConfirmar = '';
@@ -20,7 +23,6 @@ export class Cuenta implements OnInit {
   mensajeClave = '';
   errorClave = '';
 
-  // Gestión de usuarios (solo ADMIN)
   usuarios = signal<UsuarioItem[]>([]);
   nuevoUsuario: RegisterRequest = {
     username: '',
@@ -36,7 +38,17 @@ export class Cuenta implements OnInit {
   ngOnInit(): void {
     if (this.authService.esAdmin()) {
       this.cargarUsuarios();
+
+      this.sseSub = this.tiempoReal.escuchar('usuarios').subscribe(() => {
+        if (!this.creandoUsuario) {
+          this.cargarUsuarios();
+        }
+      });
     }
+  }
+
+  ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
   }
 
   cargarUsuarios(): void {

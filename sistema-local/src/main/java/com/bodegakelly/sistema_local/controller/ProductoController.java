@@ -2,6 +2,7 @@ package com.bodegakelly.sistema_local.controller;
 
 import com.bodegakelly.sistema_local.model.Producto;
 import com.bodegakelly.sistema_local.repository.ProductoRepository;
+import com.bodegakelly.sistema_local.service.SseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,6 +19,7 @@ import java.util.Map;
 public class ProductoController {
 
     private final ProductoRepository productoRepository;
+    private final SseService sseService;
 
     @GetMapping
     public List<Producto> listarTodos() {
@@ -52,7 +54,9 @@ public class ProductoController {
             producto.setActivo(true);
         }
         producto.setFechaActualizacion(LocalDateTime.now());
-        return ResponseEntity.ok(productoRepository.save(producto));
+        Producto guardado = productoRepository.save(producto);
+        sseService.notificar("productos");
+        return ResponseEntity.ok(guardado);
     }
 
     @PutMapping("/{id}")
@@ -89,7 +93,9 @@ public class ProductoController {
                 producto.setActivo(detalles.getActivo());
             }
             producto.setFechaActualizacion(LocalDateTime.now());
-            return ResponseEntity.ok(productoRepository.save(producto));
+            Producto actualizado = productoRepository.save(producto);
+            sseService.notificar("productos");
+            return ResponseEntity.ok(actualizado);
         }).orElse(ResponseEntity.notFound().build());
     }
 
@@ -108,7 +114,9 @@ public class ProductoController {
                 producto.setStockActual(datos.get("stockActual"));
             }
             producto.setFechaActualizacion(LocalDateTime.now());
-            return ResponseEntity.ok(productoRepository.save(producto));
+            Producto actualizado = productoRepository.save(producto);
+            sseService.notificar("productos");
+            return ResponseEntity.ok(actualizado);
         }).orElse(ResponseEntity.notFound().build());
     }
 
@@ -118,6 +126,7 @@ public class ProductoController {
             producto.setActivo(false);
             producto.setFechaActualizacion(LocalDateTime.now());
             productoRepository.save(producto);
+            sseService.notificar("productos");
             return ResponseEntity.noContent().<Void>build();
         }).orElse(ResponseEntity.notFound().build());
     }

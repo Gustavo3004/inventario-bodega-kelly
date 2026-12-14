@@ -1,12 +1,14 @@
-import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import {
   BodegaApiService,
   ClienteFiado,
   MovimientoFiado,
   NuevoClienteFiadoDTO
 } from '../../services/bodega-api.service';
+import { TiempoRealService } from '../../services/tiempo-real.service';
 
 @Component({
   selector: 'app-fiados',
@@ -15,8 +17,10 @@ import {
   templateUrl: './fiados.html',
   styleUrl: './fiados.css'
 })
-export class Fiados implements OnInit {
+export class Fiados implements OnInit, OnDestroy {
   private api = inject(BodegaApiService);
+  private tiempoReal = inject(TiempoRealService);
+  private sseSub?: Subscription;
 
   clientes = signal<ClienteFiado[]>([]);
   busqueda = signal('');
@@ -78,6 +82,23 @@ export class Fiados implements OnInit {
 
   ngOnInit(): void {
     this.cargarClientes();
+
+    this.sseSub = this.tiempoReal.escuchar('fiados').subscribe(() => {
+      if (!this.cargando() && !this.guardando() && !this.eliminando()) {
+        this.cargarClientes();
+        const historialAbierto = this.clienteHistorial();
+        if (historialAbierto && !this.cargandoMovimientos()) {
+          this.cargarMovimientos(historialAbierto.id);
+        }
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
+    if (this.timerExito) {
+      clearTimeout(this.timerExito);
+    }
   }
 
   private mostrarPopupExito(mensaje: string): void {

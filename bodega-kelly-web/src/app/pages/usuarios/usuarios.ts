@@ -1,8 +1,11 @@
-import { ChangeDetectorRef, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { AuthService, RegisterRequest, UsuarioItem } from '../../services/auth.service';
 import { SesionAvisoService } from '../../services/sesion-aviso.service';
+import { TiempoRealService } from '../../services/tiempo-real.service';
+
 
 type RolForm = '' | 'SUPERADMIN' | 'ADMIN' | 'VISOR';
 
@@ -25,6 +28,8 @@ export class Usuarios implements OnInit {
   authService = inject(AuthService);
   private aviso = inject(SesionAvisoService);
   private cdr = inject(ChangeDetectorRef);
+  private tiempoReal = inject(TiempoRealService);
+  private sseSub?: Subscription;
 
   usuarios = signal<UsuarioItem[]>([]);
   cargando = signal(false);
@@ -47,6 +52,29 @@ export class Usuarios implements OnInit {
 
   ngOnInit(): void {
     this.cargarUsuarios();
+    this.sseSub = this.tiempoReal.escuchar('usuarios').subscribe(() => {
+      if (!this.cargando()) {
+        this.cargarUsuarios();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
+  }
+
+  @HostListener('window:focus')
+  onWindowFocus(): void {
+    if (!this.cargando()) {
+      this.cargarUsuarios();
+    }
+  }
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    if (typeof document !== 'undefined' && !document.hidden && !this.cargando()) {
+      this.cargarUsuarios();
+    }
   }
 
   private crearFormularioVacio(): NuevoUsuarioForm {

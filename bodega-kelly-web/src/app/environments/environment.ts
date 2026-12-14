@@ -1,4 +1,4 @@
-const TUNEL_BACKEND_URL = 'https://ping-variety-randy-keeping.trycloudflare.com';
+const TUNEL_BACKEND_URL = 'https://examines-myself-nested-featuring.trycloudflare.com';
 
 const esTunelCloudflare =
   typeof window !== 'undefined' &&

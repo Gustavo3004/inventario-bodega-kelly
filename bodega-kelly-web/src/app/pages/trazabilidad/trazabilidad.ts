@@ -2,7 +2,9 @@ import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { Subscription, merge } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { TiempoRealService } from '../../services/tiempo-real.service';
 
 interface VentaTrazabilidad {
   id: number;
@@ -57,9 +59,11 @@ interface RespuestaTrazabilidad {
 })
 export class Trazabilidad implements OnInit, OnDestroy {
   private http = inject(HttpClient);
+  private tiempoReal = inject(TiempoRealService);
   private readonly baseUrl = this.resolverTrazabilidadUrl();
   private readonly comprasUrl = this.resolverComprasUrl();
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
+  private sseSub?: Subscription;
   private readonly onComprasActualizadas = () => this.cargarComprasProveedores();
 
   fechaSeleccionada = this.obtenerFechaHoyLima();
@@ -82,6 +86,17 @@ export class Trazabilidad implements OnInit, OnDestroy {
     window.addEventListener('storage', this.onComprasActualizadas);
     this.cargarTrazabilidad();
 
+    this.sseSub = merge(
+      this.tiempoReal.escuchar('compras'),
+      this.tiempoReal.escuchar('ventas'),
+      this.tiempoReal.escuchar('fiados')
+    ).subscribe(() => {
+      if (!this.cargando()) {
+        this.cargarComprasProveedores();
+        this.cargarTrazabilidadSilenciosa();
+      }
+    });
+
     this.refreshTimer = setInterval(() => {
       if (!this.cargando()) {
         this.cargarComprasProveedores();
@@ -91,6 +106,7 @@ export class Trazabilidad implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.sseSub?.unsubscribe();
     window.removeEventListener('bk:compras-mayoristas-actualizadas', this.onComprasActualizadas);
     window.removeEventListener('storage', this.onComprasActualizadas);
     if (this.refreshTimer) {
