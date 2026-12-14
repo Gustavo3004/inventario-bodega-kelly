@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, debounceTime } from 'rxjs';
 import {
   BodegaApiService,
   ClienteFiado,
@@ -83,15 +83,26 @@ export class Fiados implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.cargarClientes();
 
-    this.sseSub = this.tiempoReal.escuchar('fiados').subscribe(() => {
-      if (!this.cargando() && !this.guardando() && !this.eliminando()) {
-        this.cargarClientes();
-        const historialAbierto = this.clienteHistorial();
-        if (historialAbierto && !this.cargandoMovimientos()) {
-          this.cargarMovimientos(historialAbierto.id);
+    this.sseSub = this.tiempoReal
+      .escuchar('fiados')
+      .pipe(debounceTime(250))
+      .subscribe(() => {
+        if (
+          !this.cargando() &&
+          !this.guardando() &&
+          !this.eliminando() &&
+          !this.mostrarFormulario() &&
+          !this.clienteEditando() &&
+          !this.clienteSeleccionado() &&
+          !this.clienteAEliminar()
+        ) {
+          this.cargarClientes();
+          const historialAbierto = this.clienteHistorial();
+          if (historialAbierto && !this.cargandoMovimientos()) {
+            this.cargarMovimientos(historialAbierto.id);
+          }
         }
-      }
-    });
+      });
   }
 
   ngOnDestroy(): void {
@@ -159,6 +170,7 @@ export class Fiados implements OnInit, OnDestroy {
   cerrarNuevoCliente(): void {
     this.mostrarFormulario.set(false);
     this.errorMsg.set('');
+    this.cargarClientes();
   }
 
   guardarCliente(): void {
@@ -179,7 +191,8 @@ export class Fiados implements OnInit, OnDestroy {
     }).subscribe({
       next: () => {
         this.nuevoCliente = { nombre: '', telefono: '', referencia: '', limiteCredito: null };
-        this.cerrarNuevoCliente();
+        this.mostrarFormulario.set(false);
+        this.errorMsg.set('');
         this.guardando.set(false);
         this.cargarClientes();
         this.mostrarPopupExito(`Cliente "${nombreGuardado}" registrado`);
@@ -205,6 +218,7 @@ export class Fiados implements OnInit, OnDestroy {
   cerrarEditarCliente(): void {
     this.clienteEditando.set(null);
     this.errorMsg.set('');
+    this.cargarClientes();
   }
 
   guardarEdicionCliente(): void {
@@ -228,7 +242,8 @@ export class Fiados implements OnInit, OnDestroy {
     }).subscribe({
       next: () => {
         this.guardando.set(false);
-        this.cerrarEditarCliente();
+        this.clienteEditando.set(null);
+        this.errorMsg.set('');
         this.cargarClientes();
         this.mostrarPopupExito(`Datos de "${nombreActualizado}" actualizados`);
       },
@@ -252,6 +267,7 @@ export class Fiados implements OnInit, OnDestroy {
   cerrarConfirmarEliminar(): void {
     this.clienteAEliminar.set(null);
     this.eliminando.set(false);
+    this.cargarClientes();
   }
 
   confirmarEliminarCliente(): void {
@@ -297,6 +313,7 @@ export class Fiados implements OnInit, OnDestroy {
     this.notaAbono = '';
     this.mostrarNotaPersonalizada = false;
     this.notaPersonalizada = '';
+    this.cargarClientes();
   }
 
   seleccionarNotaAbono(opcion: string): void {
@@ -335,7 +352,11 @@ export class Fiados implements OnInit, OnDestroy {
       next: () => {
         this.guardando.set(false);
         const clienteIdActual = cliente.id;
-        this.cerrarAbono();
+        this.clienteSeleccionado.set(null);
+        this.montoAbono = null;
+        this.notaAbono = '';
+        this.mostrarNotaPersonalizada = false;
+        this.notaPersonalizada = '';
         this.cargarClientes();
         if (this.clienteHistorial()?.id === clienteIdActual) {
           this.cargarMovimientos(clienteIdActual);

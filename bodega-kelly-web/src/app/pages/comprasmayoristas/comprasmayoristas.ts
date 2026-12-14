@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, HostListener, inject, signal, computed } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Subscription } from 'rxjs';
+import { Subscription, merge, debounceTime } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { Proveedor, ProveedorService } from '../../services/proveedor.service';
@@ -57,7 +57,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   private readonly api = inject(BodegaApiService);
   private readonly proveedorService = inject(ProveedorService);
   private readonly tiempoReal = inject(TiempoRealService);
-  private readonly comprasUrl = `${environment.apiUrl}/api/compras-mayoristas`;
+  private readonly comprasUrl = this.resolverComprasUrl();
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private sseSub?: Subscription;
   private siguienteUid = 1;
@@ -155,18 +155,23 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.cargarProveedoresDesdeBD();
     this.cargarProductosDesdeBD();
 
-    this.sseSub = this.tiempoReal.escuchar('compras').subscribe(() => {
-      if (
-        !this.mostrarModal() &&
-        !this.mostrarModalProveedor() &&
-        !this.mostrarModalListaProveedores() &&
-        !this.confirmacionEliminar()
-      ) {
-        this.cargarComprasDesdeBD();
-        this.cargarProveedoresDesdeBD();
-        this.cargarProductosDesdeBD();
-      }
-    });
+    this.sseSub = merge(
+      this.tiempoReal.escuchar('compras'),
+      this.tiempoReal.escuchar('productos')
+    )
+      .pipe(debounceTime(250))
+      .subscribe(() => {
+        if (
+          !this.mostrarModal() &&
+          !this.mostrarModalProveedor() &&
+          !this.mostrarModalListaProveedores() &&
+          !this.confirmacionEliminar()
+        ) {
+          this.cargarComprasDesdeBD();
+          this.cargarProveedoresDesdeBD();
+          this.cargarProductosDesdeBD();
+        }
+      });
 
     this.refreshTimer = setInterval(() => {
       if (
@@ -178,7 +183,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         this.cargarComprasDesdeBD();
         this.cargarProveedoresDesdeBD();
       }
-    }, 5000);
+    }, 15000);
   }
 
   ngOnDestroy(): void {
@@ -187,6 +192,16 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       clearInterval(this.refreshTimer);
       this.refreshTimer = null;
     }
+  }
+
+  private resolverComprasUrl(): string {
+    const baseConfigurada = (environment?.apiUrl || '').trim().replace(/\/+$/, '');
+    if (baseConfigurada && !baseConfigurada.includes('localhost') && !baseConfigurada.includes('127.0.0.1')) {
+      const apiBase = baseConfigurada.endsWith('/api') ? baseConfigurada : `${baseConfigurada}/api`;
+      return `${apiBase}/compras-mayoristas`;
+    }
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+    return `http://${hostname}:8080/api/compras-mayoristas`;
   }
 
   private mapearCompraDesdeBackend(raw: any): RegistroCompraMayorista {
@@ -377,6 +392,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   cerrarModalListaProveedores(): void {
     this.mostrarModalListaProveedores.set(false);
     this.errorListaProvMsg.set('');
+    this.cargarProveedoresDesdeBD();
   }
 
   usarProveedorEnCompra(prov: Proveedor): void {
@@ -476,6 +492,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   cerrarModalProveedor(): void {
     this.mostrarModalProveedor.set(false);
     this.errorProveedorMsg.set('');
+    this.cargarProveedoresDesdeBD();
   }
 
   guardarNuevoProveedor(): void {
@@ -500,7 +517,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         this.proveedorId.set(creado.id);
         this.mayorista.set(creado.nombre);
         this.guardandoProveedor.set(false);
-        this.cerrarModalProveedor();
+        this.mostrarModalProveedor.set(false);
+        this.errorProveedorMsg.set('');
         this.exitoMsg.set(`Proveedor "${creado.nombre}" guardado`);
         setTimeout(() => this.exitoMsg.set(''), 2000);
       },
@@ -697,6 +715,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.cerrarTodoDesplegable();
     this.mostrarModal.set(false);
     this.errorMsg.set('');
+    this.cargarComprasDesdeBD();
+    this.cargarProveedoresDesdeBD();
   }
 
   agregarFilaItem(): void {
@@ -749,7 +769,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         const creada = this.mapearCompraDesdeBackend(res);
         this.compras.update(actuales => [creada, ...actuales]);
         this.cargarProductosDesdeBD();
-        this.cerrarModal();
+        this.mostrarModal.set(false);
+        this.errorMsg.set('');
         this.exitoMsg.set(`Compra guardada (${creada.nota || notaFinal})`);
         setTimeout(() => this.exitoMsg.set(''), 2400);
       },

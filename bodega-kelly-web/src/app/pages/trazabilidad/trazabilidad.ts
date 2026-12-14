@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Subscription, merge } from 'rxjs';
+import { Subscription, merge, debounceTime } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 
@@ -90,19 +90,21 @@ export class Trazabilidad implements OnInit, OnDestroy {
       this.tiempoReal.escuchar('compras'),
       this.tiempoReal.escuchar('ventas'),
       this.tiempoReal.escuchar('fiados')
-    ).subscribe(() => {
-      if (!this.cargando()) {
-        this.cargarComprasProveedores();
-        this.cargarTrazabilidadSilenciosa();
-      }
-    });
+    )
+      .pipe(debounceTime(250))
+      .subscribe(() => {
+        if (!this.cargando()) {
+          this.cargarComprasProveedores();
+          this.cargarTrazabilidadSilenciosa();
+        }
+      });
 
     this.refreshTimer = setInterval(() => {
       if (!this.cargando()) {
         this.cargarComprasProveedores();
         this.cargarTrazabilidadSilenciosa();
       }
-    }, 5000);
+    }, 15000);
   }
 
   ngOnDestroy(): void {
@@ -235,7 +237,7 @@ export class Trazabilidad implements OnInit, OnDestroy {
 
   private resolverBaseApi(): string {
     const baseConfigurada = (environment?.apiUrl || '').trim().replace(/\/+$/, '');
-    if (baseConfigurada) {
+    if (baseConfigurada && !baseConfigurada.includes('localhost') && !baseConfigurada.includes('127.0.0.1')) {
       return baseConfigurada.endsWith('/api') ? baseConfigurada : `${baseConfigurada}/api`;
     }
     const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';

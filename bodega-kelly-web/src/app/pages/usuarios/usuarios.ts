@@ -1,20 +1,19 @@
 import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, debounceTime } from 'rxjs';
 import { AuthService, RegisterRequest, UsuarioItem } from '../../services/auth.service';
 import { SesionAvisoService } from '../../services/sesion-aviso.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 
-
-type RolForm = '' | 'SUPERADMIN' | 'ADMIN' | 'VISOR';
+type RolAsignable = '' | 'ADMIN' | 'VISOR';
 
 interface NuevoUsuarioForm {
   username: string;
   email: string;
   password: string;
   nombreCompleto: string;
-  rol: RolForm;
+  rol: RolAsignable;
 }
 
 @Component({
@@ -24,7 +23,7 @@ interface NuevoUsuarioForm {
   templateUrl: './usuarios.html',
   styleUrl: './usuarios.css'
 })
-export class Usuarios implements OnInit {
+export class Usuarios implements OnInit, OnDestroy {
   authService = inject(AuthService);
   private aviso = inject(SesionAvisoService);
   private cdr = inject(ChangeDetectorRef);
@@ -50,13 +49,34 @@ export class Usuarios implements OnInit {
 
   form: NuevoUsuarioForm = this.crearFormularioVacio();
 
+  get rolesAsignables(): Array<'ADMIN' | 'VISOR'> {
+    return this.authService.esSuperAdmin() ? ['ADMIN', 'VISOR'] : ['VISOR'];
+  }
+
+  private puedeRefrescarAutomatico(): boolean {
+    return (
+      !this.cargando() &&
+      !this.guardando() &&
+      !this.guardandoClave() &&
+      !this.cambiandoEstado() &&
+      !this.eliminando() &&
+      !this.modalCrearAbierto() &&
+      !this.usuarioClave() &&
+      !this.usuarioEstado() &&
+      !this.usuarioAEliminar()
+    );
+  }
+
   ngOnInit(): void {
     this.cargarUsuarios();
-    this.sseSub = this.tiempoReal.escuchar('usuarios').subscribe(() => {
-      if (!this.cargando()) {
-        this.cargarUsuarios();
-      }
-    });
+    this.sseSub = this.tiempoReal
+      .escuchar('usuarios')
+      .pipe(debounceTime(250))
+      .subscribe(() => {
+        if (this.puedeRefrescarAutomatico()) {
+          this.cargarUsuarios();
+        }
+      });
   }
 
   ngOnDestroy(): void {
@@ -65,14 +85,14 @@ export class Usuarios implements OnInit {
 
   @HostListener('window:focus')
   onWindowFocus(): void {
-    if (!this.cargando()) {
+    if (this.puedeRefrescarAutomatico()) {
       this.cargarUsuarios();
     }
   }
 
   @HostListener('document:visibilitychange')
   onVisibilityChange(): void {
-    if (typeof document !== 'undefined' && !document.hidden && !this.cargando()) {
+    if (typeof document !== 'undefined' && !document.hidden && this.puedeRefrescarAutomatico()) {
       this.cargarUsuarios();
     }
   }
@@ -93,7 +113,7 @@ export class Usuarios implements OnInit {
   }
 
   puedeCambiarRolObjetivo(objetivo: UsuarioItem): boolean {
-    if (this.esMismoUsuario(objetivo)) {
+    if (objetivo.rol === 'SUPERADMIN' || this.esMismoUsuario(objetivo)) {
       return false;
     }
     if (this.authService.esSuperAdmin()) {
@@ -103,7 +123,7 @@ export class Usuarios implements OnInit {
   }
 
   puedeCambiarEstadoObjetivo(objetivo: UsuarioItem): boolean {
-    if (this.esMismoUsuario(objetivo)) {
+    if (objetivo.rol === 'SUPERADMIN' || this.esMismoUsuario(objetivo)) {
       return false;
     }
     if (this.authService.esSuperAdmin()) {
@@ -113,6 +133,9 @@ export class Usuarios implements OnInit {
   }
 
   puedeGestionarObjetivo(objetivo: UsuarioItem): boolean {
+    if (objetivo.rol === 'SUPERADMIN') {
+      return this.esMismoUsuario(objetivo);
+    }
     if (this.authService.esSuperAdmin()) {
       return true;
     }
@@ -120,7 +143,7 @@ export class Usuarios implements OnInit {
   }
 
   puedeEliminarObjetivo(objetivo: UsuarioItem): boolean {
-    if (this.esMismoUsuario(objetivo)) {
+    if (objetivo.rol === 'SUPERADMIN' || this.esMismoUsuario(objetivo)) {
       return false;
     }
     return this.puedeGestionarObjetivo(objetivo);
@@ -138,6 +161,7 @@ export class Usuarios implements OnInit {
     }
     this.mostrarPassword.set(false);
     this.modalCrearAbierto.set(false);
+    this.cargarUsuarios();
   }
 
   alternarVerPassword(): void {
@@ -164,6 +188,7 @@ export class Usuarios implements OnInit {
     this.nuevaPasswordUsuario = '';
     this.mostrarPasswordModal.set(false);
     this.usuarioClave.set(null);
+    this.cargarUsuarios();
   }
 
   alternarVerPasswordModal(): void {
@@ -187,11 +212,13 @@ export class Usuarios implements OnInit {
       next: (res) => {
         this.guardandoClave.set(false);
         this.usuarioClave.set(null);
+        this.mostrarPasswordModal.set(false);
         this.nuevaPasswordUsuario = '';
         this.aviso.mostrar(
           res.message || `Contraseña de "${res.username}" actualizada.`,
           'Contraseña actualizada'
         );
+        this.cargarUsuarios();
         this.cdr.detectChanges();
       },
       error: (err) => {
@@ -231,7 +258,12 @@ export class Usuarios implements OnInit {
       return;
     }
 
-    const rolAEnviar: 'SUPERADMIN' | 'ADMIN' | 'VISOR' = this.authService.esSuperAdmin()
+    if ((this.form.rol as string) === 'SUPERADMIN') {
+      this.aviso.mostrar('Solo puede existir una cuenta SUPERADMIN.', 'Rol no permitido');
+      return;
+    }
+
+    const rolAEnviar: 'ADMIN' | 'VISOR' = this.authService.esSuperAdmin()
       ? this.form.rol
       : 'VISOR';
 
@@ -267,6 +299,15 @@ export class Usuarios implements OnInit {
   }
 
   onCambiarRol(objetivo: UsuarioItem, nuevoRolRaw: string): void {
+    if (nuevoRolRaw === 'SUPERADMIN') {
+      this.aviso.mostrar(
+        'No se puede asignar el rol SUPERADMIN a otro usuario.',
+        'Rol restringido'
+      );
+      this.cargarUsuarios();
+      return;
+    }
+
     if (!this.puedeCambiarRolObjetivo(objetivo)) {
       this.aviso.mostrar(
         this.esMismoUsuario(objetivo)
@@ -278,7 +319,7 @@ export class Usuarios implements OnInit {
       return;
     }
 
-    const nuevoRol = nuevoRolRaw as 'SUPERADMIN' | 'ADMIN' | 'VISOR';
+    const nuevoRol = nuevoRolRaw as 'ADMIN' | 'VISOR';
     if (!this.authService.esSuperAdmin() && nuevoRol !== 'VISOR') {
       this.aviso.mostrar(
         'Un ADMIN solo puede asignar el rol VISOR.',
@@ -322,6 +363,7 @@ export class Usuarios implements OnInit {
       return;
     }
     this.usuarioEstado.set(null);
+    this.cargarUsuarios();
   }
 
   confirmarAlternarEstado(): void {
@@ -377,6 +419,7 @@ export class Usuarios implements OnInit {
       return;
     }
     this.usuarioAEliminar.set(null);
+    this.cargarUsuarios();
   }
 
   confirmarEliminar(): void {

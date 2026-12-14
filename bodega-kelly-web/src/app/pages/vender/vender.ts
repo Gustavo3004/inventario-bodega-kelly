@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription, merge } from 'rxjs';
+import { Subscription, merge, debounceTime } from 'rxjs';
 import {
   BodegaApiService,
   ClienteFiado,
@@ -90,11 +90,18 @@ export class Vender implements OnInit, OnDestroy {
       this.tiempoReal.escuchar('productos'),
       this.tiempoReal.escuchar('categorias'),
       this.tiempoReal.escuchar('fiados')
-    ).subscribe(() => {
-      if (!this.guardando && !this.guardandoClienteFiado) {
-        this.cargarDatos();
-      }
-    });
+    )
+      .pipe(debounceTime(250))
+      .subscribe(() => {
+        if (
+          !this.guardando &&
+          !this.guardandoClienteFiado &&
+          !this.carritoAbierto &&
+          !this.mostrarFormNuevoClienteFiado
+        ) {
+          this.cargarDatos();
+        }
+      });
   }
 
   ngOnDestroy(): void {
@@ -113,6 +120,7 @@ export class Vender implements OnInit, OnDestroy {
   cerrarCarrito(): void {
     this.carritoAbierto = false;
     this.desbloquearScrollFondo();
+    this.cargarDatos();
     this.cdr.detectChanges();
   }
 

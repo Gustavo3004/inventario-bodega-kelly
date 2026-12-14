@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription, merge } from 'rxjs';
+import { Subscription, merge, debounceTime } from 'rxjs';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { AuthService } from '../../services/auth.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
@@ -23,8 +23,7 @@ export class Inventario implements OnInit, OnDestroy {
   @ViewChild('inputNombreNuevo') inputNombreNuevo?: ElementRef<HTMLInputElement>;
 
   get esAdmin(): boolean {
-    const rol = String(this.authService.usuarioActual()?.rol ?? '').toUpperCase();
-    return rol === 'ADMIN' || rol === 'ROLE_ADMIN';
+    return this.authService.esAdmin();
   }
 
   productos: any[] = [];
@@ -83,20 +82,23 @@ export class Inventario implements OnInit, OnDestroy {
 
     this.sseSub = merge(
       this.tiempoReal.escuchar('productos'),
+      this.tiempoReal.escuchar('ventas'),
       this.tiempoReal.escuchar('compras'),
       this.tiempoReal.escuchar('categorias')
-    ).subscribe(() => {
-      if (
-        !this.modalNuevoAbierto &&
-        !this.productoEditando &&
-        !this.productoAEliminar &&
-        !this.guardandoNuevo &&
-        !this.guardandoEdicion &&
-        !this.eliminando
-      ) {
-        this.cargarDatos();
-      }
-    });
+    )
+      .pipe(debounceTime(250))
+      .subscribe(() => {
+        if (
+          !this.modalNuevoAbierto &&
+          !this.productoEditando &&
+          !this.productoAEliminar &&
+          !this.guardandoNuevo &&
+          !this.guardandoEdicion &&
+          !this.eliminando
+        ) {
+          this.cargarDatos();
+        }
+      });
   }
 
   ngOnDestroy(): void {
@@ -307,6 +309,7 @@ export class Inventario implements OnInit, OnDestroy {
     this.modalNuevoAbierto = false;
     this.guardandoNuevo = false;
     this.mostrarPaqueteNuevo = false;
+    this.cargarDatos();
     this.cdr.detectChanges();
   }
 
@@ -438,6 +441,7 @@ export class Inventario implements OnInit, OnDestroy {
     this.productoEditando = null;
     this.guardandoEdicion = false;
     this.mostrarPaqueteEdit = false;
+    this.cargarDatos();
     this.cdr.detectChanges();
   }
 

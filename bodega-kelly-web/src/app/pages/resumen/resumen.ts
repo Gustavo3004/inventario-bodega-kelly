@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Subscription, merge } from 'rxjs';
+import { Subscription, merge, debounceTime } from 'rxjs';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 
@@ -38,14 +38,18 @@ export class Resumen implements OnInit, OnDestroy {
       this.tiempoReal.escuchar('productos'),
       this.tiempoReal.escuchar('fiados'),
       this.tiempoReal.escuchar('compras')
-    ).subscribe(() => {
-      if (!this.actualizando) {
-        this.cargarDatos();
-      }
-    });
+    )
+      .pipe(debounceTime(250))
+      .subscribe(() => {
+        if (!this.actualizando && !this.mostrarPopupProveedor) {
+          this.cargarDatos();
+        }
+      });
 
     this.intervaloActualizacion = setInterval(() => {
-      this.cargarDatos();
+      if (!this.actualizando && !this.mostrarPopupProveedor) {
+        this.cargarDatos();
+      }
     }, 10000);
   }
 
