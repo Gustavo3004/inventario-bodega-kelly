@@ -10,6 +10,7 @@ import { Fiados } from './pages/fiados/fiados';
 import { Resumen } from './pages/resumen/resumen';
 import { Trazabilidad } from './pages/trazabilidad/trazabilidad';
 import { ComprasMayoristas } from './pages/comprasmayoristas/comprasmayoristas';
+import { Usuarios } from './pages/usuarios/usuarios';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'inicio', pathMatch: 'full' },
@@ -51,6 +52,11 @@ export const routes: Routes = [
   {
     path: 'comprasmayoristas',
     component: ComprasMayoristas,
+    canActivate: [authGuard, adminGuard]
+  },
+  {
+    path: 'usuarios',
+    component: Usuarios,
     canActivate: [authGuard, adminGuard]
   },
   { path: '**', redirectTo: 'inicio' }

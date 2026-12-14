@@ -1,0 +1,133 @@
+<div class="bk-usuarios-wrap">
+  <div class="bk-card mb-4">
+    <div class="bk-card-header">
+      <div class="bk-emblem">
+        <i class="bi bi-person-plus-fill"></i>
+      </div>
+      <div>
+        <div class="bk-kicker">ADMINISTRACIÓN</div>
+        <h1 class="bk-title">Gestionar usuarios</h1>
+      </div>
+    </div>
+
+    <form (ngSubmit)="crearUsuario()" class="row g-3 mt-1">
+      <div class="col-md-6">
+        <label class="form-label fw-bold">Usuario *</label>
+        <input
+          type="text"
+          class="form-control bk-input"
+          name="username"
+          [(ngModel)]="form.username"
+          placeholder="Ej. kelly_caja"
+          required
+        />
+      </div>
+
+      <div class="col-md-6">
+        <label class="form-label fw-bold">Nombre completo</label>
+        <input
+          type="text"
+          class="form-control bk-input"
+          name="nombreCompleto"
+          [(ngModel)]="form.nombreCompleto"
+          placeholder="Ej. Kelly Robles"
+        />
+      </div>
+
+      <div class="col-md-5">
+        <label class="form-label fw-bold">Correo (opcional)</label>
+        <input
+          type="email"
+          class="form-control bk-input"
+          name="email"
+          [(ngModel)]="form.email"
+          placeholder="correo@ejemplo.com"
+        />
+      </div>
+
+      <div class="col-md-4">
+        <label class="form-label fw-bold">Contraseña *</label>
+        <input
+          type="password"
+          class="form-control bk-input"
+          name="password"
+          [(ngModel)]="form.password"
+          placeholder="Mínimo 4 caracteres"
+          required
+        />
+      </div>
+
+      <div class="col-md-3">
+        <label class="form-label fw-bold">Rol *</label>
+        <select class="form-select bk-input" name="rol" [(ngModel)]="form.rol">
+          <option value="VISOR">VISOR</option>
+          <option value="ADMIN">ADMIN</option>
+        </select>
+      </div>
+
+      <div class="col-12 pt-1">
+        <button type="submit" class="bk-btn-primary" [disabled]="guardando()">
+          <i class="bi bi-check2-circle me-2"></i>
+          {{ guardando() ? 'CREANDO USUARIO...' : 'CREAR USUARIO' }}
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div class="bk-card">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <div>
+        <div class="bk-kicker">CUENTAS REGISTRADAS</div>
+        <h2 class="h5 fw-bold mb-0">Usuarios del sistema</h2>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-dark fw-bold" (click)="cargarUsuarios()">
+        <i class="bi bi-arrow-clockwise me-1"></i>Actualizar
+      </button>
+    </div>
+
+    @if (cargando()) {
+      <p class="text-muted mb-0">Cargando usuarios...</p>
+    } @else if (usuarios().length === 0) {
+      <p class="text-muted mb-0">No hay usuarios registrados.</p>
+    } @else {
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Usuario</th>
+              <th>Nombre</th>
+              <th>Correo</th>
+              <th>Rol</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of usuarios(); track u.id) {
+              <tr>
+                <td class="fw-bold">{{ u.username }}</td>
+                <td>{{ u.nombreCompleto }}</td>
+                <td class="text-muted">{{ u.email || '—' }}</td>
+                <td>
+                  <span
+                    class="badge"
+                    [ngClass]="u.rol === 'ADMIN' ? 'bg-dark' : 'bg-secondary'"
+                  >
+                    {{ u.rol }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="badge"
+                    [ngClass]="u.activo ? 'bg-success' : 'bg-danger'"
+                  >
+                    {{ u.activo ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

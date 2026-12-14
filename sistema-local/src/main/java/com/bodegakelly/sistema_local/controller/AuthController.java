@@ -3,6 +3,7 @@ package com.bodegakelly.sistema_local.controller;
 import com.bodegakelly.sistema_local.dto.AuthResponse;
 import com.bodegakelly.sistema_local.dto.CambiarPasswordRequest;
 import com.bodegakelly.sistema_local.dto.LoginRequest;
+import com.bodegakelly.sistema_local.dto.RegisterRequest;
 import com.bodegakelly.sistema_local.model.Usuario;
 import com.bodegakelly.sistema_local.repository.UsuarioRepository;
 import com.bodegakelly.sistema_local.security.JwtService;
@@ -59,6 +60,72 @@ public class AuthController {
                         .rol(usuario.getRol())
                         .build()
         );
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
+        String usernameLimpio = request.getUsername().trim();
+
+        if (usuarioRepository.findByUsernameOrEmail(usernameLimpio, usernameLimpio).isPresent()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Ese nombre de usuario ya existe"));
+        }
+
+        String emailLimpio = (request.getEmail() != null && !request.getEmail().isBlank())
+                ? request.getEmail().trim()
+                : null;
+
+        if (emailLimpio != null && usuarioRepository.findByUsernameOrEmail(emailLimpio, emailLimpio).isPresent()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Ese correo ya está registrado"));
+        }
+
+        String rolNormalizado = (request.getRol() == null || request.getRol().isBlank())
+                ? "VISOR"
+                : request.getRol().trim().toUpperCase();
+
+        if (!rolNormalizado.equals("ADMIN") && !rolNormalizado.equals("VISOR")) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Rol no válido. Use ADMIN o VISOR"));
+        }
+
+        String nombreFinal = (request.getNombreCompleto() != null && !request.getNombreCompleto().isBlank())
+                ? request.getNombreCompleto().trim()
+                : usernameLimpio;
+
+        Usuario nuevoUsuario = new Usuario();
+        nuevoUsuario.setUsername(usernameLimpio);
+        nuevoUsuario.setEmail(emailLimpio);
+        nuevoUsuario.setPassword(passwordEncoder.encode(request.getPassword()));
+        nuevoUsuario.setNombreCompleto(nombreFinal);
+        nuevoUsuario.setRol(rolNormalizado);
+        nuevoUsuario.setActivo(true);
+
+        usuarioRepository.save(nuevoUsuario);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                Map.of(
+                        "message", "Usuario creado correctamente",
+                        "username", nuevoUsuario.getUsername(),
+                        "rol", nuevoUsuario.getRol()
+                )
+        );
+    }
+
+    @GetMapping("/usuarios")
+    public ResponseEntity<?> listarUsuarios() {
+        var lista = usuarioRepository.findAll().stream()
+                .map(u -> Map.of(
+                        "id", u.getId(),
+                        "username", u.getUsername(),
+                        "email", u.getEmail() != null ? u.getEmail() : "",
+                        "nombreCompleto", u.getNombreCompleto(),
+                        "rol", u.getRol(),
+                        "activo", Boolean.TRUE.equals(u.getActivo())
+                ))
+                .toList();
+
+        return ResponseEntity.ok(lista);
     }
 
     @PutMapping("/cambiar-password")

@@ -59,6 +59,13 @@ export class Inicio {
       ruta: '/comprasmayoristas',
       icono: 'bi-truck',
       soloAdmin: true
+    },
+    {
+      titulo: 'Gestionar usuarios',
+      descripcion: 'Crear cuentas y asignar roles',
+      ruta: '/usuarios',
+      icono: 'bi-person-plus',
+      soloAdmin: true
     }
   ];
 
