@@ -59,8 +59,14 @@ export class Login {
           this.router.navigateByUrl(this.resolverDestino());
         },
         error: (err) => {
-          if (err.status === 401 || err.status === 403) {
-            this.errorMsg.set('Usuario o contraseña incorrectos.');
+          if (err.status === 403) {
+            this.errorMsg.set(
+              err.error?.message || 'El usuario no se encuentra activo.'
+            );
+          } else if (err.status === 401) {
+            this.errorMsg.set(
+              err.error?.message || 'Usuario o contraseña incorrectos.'
+            );
           } else if (err.status === 0) {
             this.errorMsg.set('No se pudo conectar con el servidor (puerto 8080).');
           } else {

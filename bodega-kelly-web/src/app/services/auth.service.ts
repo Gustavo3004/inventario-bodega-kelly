@@ -27,7 +27,7 @@ export interface RegisterRequest {
   email?: string | null;
   password: string;
   nombreCompleto: string;
-  rol: 'ADMIN' | 'VISOR';
+  rol: 'SUPERADMIN' | 'ADMIN' | 'VISOR';
 }
 
 export interface UsuarioItem {
@@ -61,7 +61,11 @@ export class AuthService {
   private readonly authBaseUrl = this.resolverAuthBaseUrl();
 
   usuarioActual = signal<Omit<AuthResponse, 'token'> | null>(this.leerUsuarioGuardado());
-  esAdmin = computed(() => this.usuarioActual()?.rol === 'ADMIN');
+  esSuperAdmin = computed(() => this.usuarioActual()?.rol === 'SUPERADMIN');
+  esAdmin = computed(() => {
+    const rol = this.usuarioActual()?.rol;
+    return rol === 'ADMIN' || rol === 'SUPERADMIN';
+  });
   esVisor = computed(() => this.usuarioActual()?.rol === 'VISOR');
 
   private resolverAuthBaseUrl(): string {
@@ -107,6 +111,42 @@ export class AuthService {
     return this.http.post<{ message: string; username: string; rol: string }>(
       `${this.authBaseUrl}/register`,
       payload
+    );
+  }
+
+  cambiarRolUsuario(
+    id: number,
+    rol: 'SUPERADMIN' | 'ADMIN' | 'VISOR'
+  ): Observable<{ message: string; username: string; rol: string }> {
+    return this.http.put<{ message: string; username: string; rol: string }>(
+      `${this.authBaseUrl}/usuarios/${id}/rol`,
+      { rol }
+    );
+  }
+
+  cambiarEstadoUsuario(
+    id: number,
+    activo: boolean
+  ): Observable<{ message: string; username: string; activo: boolean }> {
+    return this.http.put<{ message: string; username: string; activo: boolean }>(
+      `${this.authBaseUrl}/usuarios/${id}/estado`,
+      { activo }
+    );
+  }
+
+  cambiarPasswordUsuario(
+    id: number,
+    password: string
+  ): Observable<{ message: string; username: string }> {
+    return this.http.put<{ message: string; username: string }>(
+      `${this.authBaseUrl}/usuarios/${id}/password`,
+      { password }
+    );
+  }
+
+  eliminarUsuario(id: number): Observable<{ message: string; username: string }> {
+    return this.http.delete<{ message: string; username: string }>(
+      `${this.authBaseUrl}/usuarios/${id}`
     );
   }
 

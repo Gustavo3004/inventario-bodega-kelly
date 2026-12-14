@@ -13,11 +13,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -30,9 +33,29 @@ public class AuthController {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
 
+    private Usuario obtenerSolicitante(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            return null;
+        }
+        String identificador = authentication.getName().trim();
+        return usuarioRepository.findByUsernameOrEmail(identificador, identificador).orElse(null);
+    }
+
+    private String normalizarRol(String rol) {
+        return rol == null ? "" : rol.trim().toUpperCase();
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         String identificador = request.getUsername().trim();
+
+        Usuario usuario = usuarioRepository.findByUsernameOrEmail(identificador, identificador)
+                .orElse(null);
+
+        if (usuario != null && Boolean.FALSE.equals(usuario.getActivo())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "El usuario no se encuentra activo. Contacta al administrador."));
+        }
 
         try {
             authenticationManager.authenticate(
@@ -41,13 +64,18 @@ public class AuthController {
                             request.getPassword()
                     )
             );
+        } catch (DisabledException | LockedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "El usuario no se encuentra activo. Contacta al administrador."));
         } catch (BadCredentialsException e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "Usuario o contraseña incorrectos"));
         }
 
-        Usuario usuario = usuarioRepository.findByUsernameOrEmail(identificador, identificador)
-                .orElseThrow();
+        if (usuario == null) {
+            usuario = usuarioRepository.findByUsernameOrEmail(identificador, identificador)
+                    .orElseThrow();
+        }
 
         String token = jwtService.generarToken(usuario);
 
@@ -63,7 +91,25 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<?> register(
+            Authentication authentication,
+            @Valid @RequestBody RegisterRequest request
+    ) {
+        Usuario solicitante = obtenerSolicitante(authentication);
+        if (solicitante == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "No autenticado"));
+        }
+
+        String rolSolicitante = normalizarRol(solicitante.getRol());
+        boolean esSuperAdmin = "SUPERADMIN".equals(rolSolicitante);
+        boolean esAdmin = "ADMIN".equals(rolSolicitante);
+
+        if (!esSuperAdmin && !esAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Sin permisos para crear usuarios"));
+        }
+
         String usernameLimpio = request.getUsername().trim();
 
         if (usuarioRepository.findByUsernameOrEmail(usernameLimpio, usernameLimpio).isPresent()) {
@@ -82,11 +128,16 @@ public class AuthController {
 
         String rolNormalizado = (request.getRol() == null || request.getRol().isBlank())
                 ? "VISOR"
-                : request.getRol().trim().toUpperCase();
+                : normalizarRol(request.getRol());
 
-        if (!rolNormalizado.equals("ADMIN") && !rolNormalizado.equals("VISOR")) {
+        if (!List.of("SUPERADMIN", "ADMIN", "VISOR").contains(rolNormalizado)) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Rol no válido. Use ADMIN o VISOR"));
+                    .body(Map.of("message", "Rol no válido. Use SUPERADMIN, ADMIN o VISOR"));
+        }
+
+        if (!esSuperAdmin && !"VISOR".equals(rolNormalizado)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Un ADMIN solo puede crear usuarios con rol VISOR"));
         }
 
         String nombreFinal = (request.getNombreCompleto() != null && !request.getNombreCompleto().isBlank())
@@ -126,6 +177,210 @@ public class AuthController {
                 .toList();
 
         return ResponseEntity.ok(lista);
+    }
+
+    @PutMapping("/usuarios/{id}/rol")
+    public ResponseEntity<?> cambiarRol(
+            Authentication authentication,
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body
+    ) {
+        Usuario solicitante = obtenerSolicitante(authentication);
+        if (solicitante == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "No autenticado"));
+        }
+
+        Usuario objetivo = usuarioRepository.findById(id).orElse(null);
+        if (objetivo == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "Usuario no encontrado"));
+        }
+
+        if (solicitante.getId().equals(objetivo.getId())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "No puedes cambiar tu propio rol"));
+        }
+
+        String rolSolicitante = normalizarRol(solicitante.getRol());
+        String rolObjetivo = normalizarRol(objetivo.getRol());
+        String nuevoRol = normalizarRol(body.get("rol"));
+
+        if (!List.of("SUPERADMIN", "ADMIN", "VISOR").contains(nuevoRol)) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Rol no válido"));
+        }
+
+        boolean esSuperAdmin = "SUPERADMIN".equals(rolSolicitante);
+        boolean esAdmin = "ADMIN".equals(rolSolicitante);
+
+        if (!esSuperAdmin && !esAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Sin permisos para modificar roles"));
+        }
+
+        if (!esSuperAdmin) {
+            if (!"VISOR".equals(rolObjetivo) || !"VISOR".equals(nuevoRol)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(Map.of("message", "Un ADMIN solo puede gestionar usuarios VISOR"));
+            }
+        }
+
+        objetivo.setRol(nuevoRol);
+        usuarioRepository.save(objetivo);
+
+        return ResponseEntity.ok(Map.of(
+                "message", "Rol actualizado correctamente",
+                "username", objetivo.getUsername(),
+                "rol", objetivo.getRol()
+        ));
+    }
+
+    @PutMapping("/usuarios/{id}/estado")
+    public ResponseEntity<?> cambiarEstado(
+            Authentication authentication,
+            @PathVariable Long id,
+            @RequestBody Map<String, Boolean> body
+    ) {
+        Usuario solicitante = obtenerSolicitante(authentication);
+        if (solicitante == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "No autenticado"));
+        }
+
+        Usuario objetivo = usuarioRepository.findById(id).orElse(null);
+        if (objetivo == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "Usuario no encontrado"));
+        }
+
+        String rolSolicitante = normalizarRol(solicitante.getRol());
+        String rolObjetivo = normalizarRol(objetivo.getRol());
+        boolean esSuperAdmin = "SUPERADMIN".equals(rolSolicitante);
+        boolean esAdmin = "ADMIN".equals(rolSolicitante);
+
+        if (!esSuperAdmin && !esAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Sin permisos para modificar usuarios"));
+        }
+
+        if (!esSuperAdmin && !"VISOR".equals(rolObjetivo)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Un ADMIN no puede modificar a SUPERADMIN ni a otros ADMIN"));
+        }
+
+        if (solicitante.getId().equals(objetivo.getId())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "No puedes desactivar tu propia cuenta"));
+        }
+
+        Boolean nuevoEstado = body.get("activo");
+        if (nuevoEstado == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Debe indicar el estado 'activo'"));
+        }
+
+        objetivo.setActivo(nuevoEstado);
+        usuarioRepository.save(objetivo);
+
+        return ResponseEntity.ok(Map.of(
+                "message", nuevoEstado ? "Usuario activado" : "Usuario desactivado",
+                "username", objetivo.getUsername(),
+                "activo", objetivo.getActivo()
+        ));
+    }
+
+    @PutMapping("/usuarios/{id}/password")
+    public ResponseEntity<?> restablecerPasswordUsuario(
+            Authentication authentication,
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body
+    ) {
+        Usuario solicitante = obtenerSolicitante(authentication);
+        if (solicitante == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "No autenticado"));
+        }
+
+        Usuario objetivo = usuarioRepository.findById(id).orElse(null);
+        if (objetivo == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "Usuario no encontrado"));
+        }
+
+        String rolSolicitante = normalizarRol(solicitante.getRol());
+        String rolObjetivo = normalizarRol(objetivo.getRol());
+        boolean esSuperAdmin = "SUPERADMIN".equals(rolSolicitante);
+        boolean esAdmin = "ADMIN".equals(rolSolicitante);
+
+        if (!esSuperAdmin && !esAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Sin permisos para cambiar contraseñas"));
+        }
+
+        if (!esSuperAdmin && !"VISOR".equals(rolObjetivo)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Un ADMIN solo puede cambiar la contraseña de usuarios VISOR"));
+        }
+
+        String nuevaPassword = body.get("password");
+        if (nuevaPassword == null || nuevaPassword.trim().length() < 4) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "La contraseña debe tener al menos 4 caracteres"));
+        }
+
+        objetivo.setPassword(passwordEncoder.encode(nuevaPassword));
+        usuarioRepository.save(objetivo);
+
+        return ResponseEntity.ok(Map.of(
+                "message", "Contraseña actualizada correctamente",
+                "username", objetivo.getUsername()
+        ));
+    }
+
+    @DeleteMapping("/usuarios/{id}")
+    public ResponseEntity<?> eliminarUsuario(
+            Authentication authentication,
+            @PathVariable Long id
+    ) {
+        Usuario solicitante = obtenerSolicitante(authentication);
+        if (solicitante == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "No autenticado"));
+        }
+
+        Usuario objetivo = usuarioRepository.findById(id).orElse(null);
+        if (objetivo == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("message", "Usuario no encontrado"));
+        }
+
+        if (solicitante.getId().equals(objetivo.getId())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "No puedes eliminar tu propia cuenta"));
+        }
+
+        String rolSolicitante = normalizarRol(solicitante.getRol());
+        String rolObjetivo = normalizarRol(objetivo.getRol());
+        boolean esSuperAdmin = "SUPERADMIN".equals(rolSolicitante);
+        boolean esAdmin = "ADMIN".equals(rolSolicitante);
+
+        if (!esSuperAdmin && !esAdmin) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Sin permisos para eliminar usuarios"));
+        }
+
+        if (!esSuperAdmin && !"VISOR".equals(rolObjetivo)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Un ADMIN solo puede eliminar usuarios VISOR y nunca a SUPERADMIN"));
+        }
+
+        usuarioRepository.delete(objetivo);
+
+        return ResponseEntity.ok(Map.of(
+                "message", "Usuario eliminado correctamente",
+                "username", objetivo.getUsername()
+        ));
     }
 
     @PutMapping("/cambiar-password")

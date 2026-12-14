@@ -16,24 +16,30 @@ public class UsuarioDataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        if (!usuarioRepository.existsByUsername("admin")) {
-            usuarioRepository.save(Usuario.builder()
-                    .username("admin")
-                    .email("gustavorobles3014@gmail.com")
-                    .password(passwordEncoder.encode("@dm1n"))
-                    .nombreCompleto("Admin")
-                    .rol("ADMIN")
-                    .activo(true)
-                    .build());
-        }
+        usuarioRepository.findByUsernameOrEmail("superadmin", "superadmin").ifPresentOrElse(
+                existente -> {
+                    if (!"SUPERADMIN".equalsIgnoreCase(existente.getRol())) {
+                        existente.setRol("SUPERADMIN");
+                        usuarioRepository.save(existente);
+                    }
+                },
+                () -> usuarioRepository.save(Usuario.builder()
+                        .username("superadmin")
+                        .email("gustavorobles3014@gmail.com")
+                        .password(passwordEncoder.encode("@dm1n"))
+                        .nombreCompleto("Superadmin")
+                        .rol("SUPERADMIN")
+                        .activo(true)
+                        .build())
+        );
 
-        if (!usuarioRepository.existsByUsername("41189125")) {
+        if (!usuarioRepository.existsByUsername("kelly")) {
             usuarioRepository.save(Usuario.builder()
-                    .username("41189125")
-                    .email("example@gmail.com")
+                    .username("kelly")
+                    .email("jesuskelly136@gmail.com")
                     .password(passwordEncoder.encode("Gustavo18"))
-                    .nombreCompleto("Kelly")
-                    .rol("VISOR")
+                    .nombreCompleto("Kelly Robles")
+                    .rol("ADMIN")
                     .activo(true)
                     .build());
         }

@@ -77,30 +77,32 @@ public class SecurityConfig {
                                 "/api/auth/restablecer-password"
                         ).permitAll()
                         .requestMatchers("/api/auth/cambiar-password").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.GET, "/api/auth/usuarios").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register").hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/auth/usuarios").hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/auth/usuarios/**").hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/auth/usuarios/**").hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
-                        // Trazabilidad de ventas y fiados: solo ADMIN
-                        .requestMatchers("/api/trazabilidad/**").hasRole("ADMIN")
+                        // Trazabilidad de ventas y fiados: solo ADMIN / SUPERADMIN
+                        .requestMatchers("/api/trazabilidad/**").hasAnyRole("SUPERADMIN", "ADMIN")
 
-                        // Ventas y fiados: operativos para ADMIN y VISOR
+                        // Ventas y fiados: operativos para SUPERADMIN, ADMIN y VISOR
                         .requestMatchers("/api/ventas/**", "/api/fiados/**")
-                                .hasAnyRole("ADMIN", "VISOR")
+                                .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
 
-                        // Lectura de catálogo: ADMIN y VISOR
+                        // Lectura de catálogo: SUPERADMIN, ADMIN y VISOR
                         .requestMatchers(HttpMethod.GET, "/api/productos/**", "/api/categorias/**")
-                                .hasAnyRole("ADMIN", "VISOR")
+                                .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
 
-                        // Escritura y borrado de catálogo: solo ADMIN
+                        // Escritura y borrado de catálogo: solo ADMIN / SUPERADMIN
                         .requestMatchers(HttpMethod.POST, "/api/productos/**", "/api/categorias/**")
-                                .hasRole("ADMIN")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/productos/**", "/api/categorias/**")
-                                .hasRole("ADMIN")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/productos/**", "/api/categorias/**")
-                                .hasRole("ADMIN")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/productos/**", "/api/categorias/**")
-                                .hasRole("ADMIN")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
 
                         .anyRequest().authenticated()
                 )
