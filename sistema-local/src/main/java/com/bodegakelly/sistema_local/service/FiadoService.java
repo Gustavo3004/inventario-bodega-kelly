@@ -1,16 +1,37 @@
 package com.bodegakelly.sistema_local.service;
 
+import com.bodegakelly.sistema_local.dto.AbonoFiadoDTO;
+import com.bodegakelly.sistema_local.model.ClienteFiado;
 import com.bodegakelly.sistema_local.model.MovimientoFiado;
+import com.bodegakelly.sistema_local.repository.ClienteFiadoRepository;
+import com.bodegakelly.sistema_local.repository.MovimientoFiadoRepository;
 import com.bodegakelly.sistema_local.security.UsuarioActualHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
 
 @Service
 public class FiadoService {
 
+    private final ClienteFiadoRepository clienteFiadoRepo;
+    private final MovimientoFiadoRepository movimientoFiadoRepo;
     private final UsuarioActualHelper usuarioActualHelper;
+    private final BodegaService bodegaService;
 
-    public FiadoService(UsuarioActualHelper usuarioActualHelper) {
+    public FiadoService(
+            ClienteFiadoRepository clienteFiadoRepo,
+            MovimientoFiadoRepository movimientoFiadoRepo,
+            UsuarioActualHelper usuarioActualHelper,
+            BodegaService bodegaService
+    ) {
+        this.clienteFiadoRepo = clienteFiadoRepo;
+        this.movimientoFiadoRepo = movimientoFiadoRepo;
         this.usuarioActualHelper = usuarioActualHelper;
+        this.bodegaService = bodegaService;
     }
 
     protected void asignarAuditoria(MovimientoFiado movimiento) {
@@ -18,5 +39,125 @@ public class FiadoService {
             movimiento.setRegistradoPor(usuarioActualHelper.obtenerNombreRegistrador());
             movimiento.setRolRegistrador(usuarioActualHelper.obtenerRolRegistrador());
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ClienteFiado> listarClientesActivos() {
+        return clienteFiadoRepo.findByActivoTrueOrderBySaldoActualDesc();
+    }
+
+    @Transactional
+    public ClienteFiado crearCliente(ClienteFiado cliente) {
+        if (cliente == null || cliente.getNombre() == null || cliente.getNombre().isBlank()) {
+            throw new IllegalArgumentException("El nombre del cliente es obligatorio");
+        }
+
+        if (cliente.getLimiteCredito() != null && cliente.getLimiteCredito().compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("El límite de crédito no puede ser negativo");
+        }
+
+        cliente.setNombre(cliente.getNombre().trim());
+        cliente.setTelefono(normalizarTextoOpcional(cliente.getTelefono()));
+        cliente.setReferencia(normalizarTextoOpcional(cliente.getReferencia()));
+        cliente.setSaldoActual(BigDecimal.ZERO);
+        cliente.setActivo(cliente.getActivo() != null ? cliente.getActivo() : true);
+        cliente.setFechaActualizacion(LocalDateTime.now());
+
+        return clienteFiadoRepo.save(cliente);
+    }
+
+    @Transactional
+    public Optional<ClienteFiado> actualizarCliente(Long id, ClienteFiado datos) {
+        return clienteFiadoRepo.findById(id).map(cliente -> {
+            if (datos.getNombre() == null || datos.getNombre().isBlank()) {
+                throw new IllegalArgumentException("El nombre del cliente es obligatorio");
+            }
+
+            if (datos.getLimiteCredito() != null && datos.getLimiteCredito().compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("El límite de crédito no puede ser negativo");
+            }
+
+            cliente.setNombre(datos.getNombre().trim());
+            cliente.setTelefono(normalizarTextoOpcional(datos.getTelefono()));
+            cliente.setReferencia(normalizarTextoOpcional(datos.getReferencia()));
+            cliente.setLimiteCredito(datos.getLimiteCredito());
+            cliente.setFechaActualizacion(LocalDateTime.now());
+
+            return clienteFiadoRepo.save(cliente);
+        });
+    }
+
+    @Transactional
+    public Optional<Void> eliminarCliente(Long id) {
+        return clienteFiadoRepo.findById(id).map(cliente -> {
+            BigDecimal saldo = cliente.getSaldoActual() != null ? cliente.getSaldoActual() : BigDecimal.ZERO;
+            if (saldo.compareTo(BigDecimal.ZERO) > 0) {
+                throw new IllegalArgumentException(
+                        "No se puede eliminar un cliente con deuda pendiente (S/ " + saldo + ")."
+                );
+            }
+
+            cliente.setActivo(false);
+            cliente.setFechaActualizacion(LocalDateTime.now());
+            clienteFiadoRepo.save(cliente);
+            return null;
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public Object listarMovimientos(Long clienteId) {
+        return bodegaService.listarMovimientosConDetalle(clienteId);
+    }
+
+    @Transactional
+    public ClienteFiado registrarAbono(AbonoFiadoDTO dto) {
+        if (dto == null || dto.getClienteId() == null) {
+            throw new IllegalArgumentException("El cliente es obligatorio para registrar el abono");
+        }
+
+        if (dto.getMonto() == null || dto.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El monto del abono debe ser mayor a 0");
+        }
+
+        ClienteFiado cliente = clienteFiadoRepo.findById(dto.getClienteId())
+                .orElseThrow(() -> new IllegalArgumentException("Cliente de fiado no encontrado"));
+
+        if (Boolean.FALSE.equals(cliente.getActivo())) {
+            throw new IllegalStateException("El cliente '" + cliente.getNombre() + "' está inactivo");
+        }
+
+        BigDecimal saldoActual = cliente.getSaldoActual() != null ? cliente.getSaldoActual() : BigDecimal.ZERO;
+        if (saldoActual.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("El cliente '" + cliente.getNombre() + "' no tiene saldo pendiente");
+        }
+
+        if (dto.getMonto().compareTo(saldoActual) > 0) {
+            throw new IllegalArgumentException(
+                    "El abono (S/ " + dto.getMonto() + ") no puede superar el saldo pendiente (S/ " + saldoActual + ")"
+            );
+        }
+
+        BigDecimal nuevoSaldo = saldoActual.subtract(dto.getMonto());
+        cliente.setSaldoActual(nuevoSaldo);
+        cliente.setFechaActualizacion(LocalDateTime.now());
+        ClienteFiado clienteGuardado = clienteFiadoRepo.save(cliente);
+
+        MovimientoFiado movimiento = new MovimientoFiado();
+        movimiento.setCliente(clienteGuardado);
+        movimiento.setTipoMovimiento(MovimientoFiado.TipoMovimiento.ABONO);
+        movimiento.setMonto(dto.getMonto());
+        movimiento.setNota(normalizarTextoOpcional(dto.getNota()) != null ? normalizarTextoOpcional(dto.getNota()) : "Abono");
+        movimiento.setFechaMovimiento(LocalDateTime.now());
+        asignarAuditoria(movimiento);
+        movimientoFiadoRepo.save(movimiento);
+
+        return clienteGuardado;
+    }
+
+    private String normalizarTextoOpcional(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        return valor.trim();
     }
 }

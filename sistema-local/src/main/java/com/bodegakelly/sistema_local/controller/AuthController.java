@@ -132,9 +132,14 @@ public class AuthController {
                 ? "VISOR"
                 : normalizarRol(request.getRol());
 
-        if (!List.of("SUPERADMIN", "ADMIN", "VISOR").contains(rolNormalizado)) {
+        if ("SUPERADMIN".equals(rolNormalizado)) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Rol no válido. Use SUPERADMIN, ADMIN o VISOR"));
+                    .body(Map.of("message", "Solo puede existir una cuenta SUPERADMIN en el sistema"));
+        }
+
+        if (!List.of("ADMIN", "VISOR").contains(rolNormalizado)) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Rol no válido. Use ADMIN o VISOR"));
         }
 
         if (!esSuperAdmin && !"VISOR".equals(rolNormalizado)) {
@@ -209,9 +214,19 @@ public class AuthController {
         String rolObjetivo = normalizarRol(objetivo.getRol());
         String nuevoRol = normalizarRol(body.get("rol"));
 
-        if (!List.of("SUPERADMIN", "ADMIN", "VISOR").contains(nuevoRol)) {
+        if ("SUPERADMIN".equals(rolObjetivo)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "No se puede modificar el rol de la cuenta SUPERADMIN"));
+        }
+
+        if ("SUPERADMIN".equals(nuevoRol)) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Rol no válido"));
+                    .body(Map.of("message", "Solo puede existir una cuenta SUPERADMIN en el sistema"));
+        }
+
+        if (!List.of("ADMIN", "VISOR").contains(nuevoRol)) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Rol no válido. Use ADMIN o VISOR"));
         }
 
         boolean esSuperAdmin = "SUPERADMIN".equals(rolSolicitante);
@@ -268,9 +283,14 @@ public class AuthController {
                     .body(Map.of("message", "Sin permisos para modificar usuarios"));
         }
 
+        if ("SUPERADMIN".equals(rolObjetivo)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "No se puede modificar el estado de la cuenta SUPERADMIN"));
+        }
+
         if (!esSuperAdmin && !"VISOR".equals(rolObjetivo)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Un ADMIN no puede modificar a SUPERADMIN ni a otros ADMIN"));
+                    .body(Map.of("message", "Un ADMIN no puede modificar a otros ADMIN"));
         }
 
         if (solicitante.getId().equals(objetivo.getId())) {
@@ -321,6 +341,11 @@ public class AuthController {
         if (!esSuperAdmin && !esAdmin) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", "Sin permisos para cambiar contraseñas"));
+        }
+
+        if ("SUPERADMIN".equals(rolObjetivo) && !solicitante.getId().equals(objetivo.getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "No se puede cambiar la contraseña de la cuenta SUPERADMIN"));
         }
 
         if (!esSuperAdmin && !"VISOR".equals(rolObjetivo)) {
@@ -376,9 +401,14 @@ public class AuthController {
                     .body(Map.of("message", "Sin permisos para eliminar usuarios"));
         }
 
+        if ("SUPERADMIN".equals(rolObjetivo)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "No se puede eliminar la cuenta SUPERADMIN"));
+        }
+
         if (!esSuperAdmin && !"VISOR".equals(rolObjetivo)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Un ADMIN solo puede eliminar usuarios VISOR y nunca a SUPERADMIN"));
+                    .body(Map.of("message", "Un ADMIN solo puede eliminar usuarios VISOR"));
         }
 
         usuarioRepository.delete(objetivo);

@@ -28,7 +28,8 @@ export class Resumen implements OnInit, OnDestroy {
   actualizando: boolean = false;
   mostrarPopupProveedor: boolean = false;
 
-  private intervaloActualizacion: any;
+  private intervaloActualizacion: ReturnType<typeof setInterval> | null = null;
+  private cicloCargaActual = 0;
 
   ngOnInit(): void {
     this.cargarDatos();
@@ -57,6 +58,7 @@ export class Resumen implements OnInit, OnDestroy {
     this.sseSub?.unsubscribe();
     if (this.intervaloActualizacion) {
       clearInterval(this.intervaloActualizacion);
+      this.intervaloActualizacion = null;
     }
   }
 
@@ -91,11 +93,13 @@ export class Resumen implements OnInit, OnDestroy {
   }
 
   cargarDatos(): void {
+    const ciclo = ++this.cicloCargaActual;
     this.actualizando = true;
     this.cdr.detectChanges();
 
     let pendientes = 3;
     const alTerminar = () => {
+      if (ciclo !== this.cicloCargaActual) return;
       pendientes -= 1;
       if (pendientes <= 0) {
         this.actualizando = false;
@@ -105,7 +109,7 @@ export class Resumen implements OnInit, OnDestroy {
 
     this.api.obtenerResumenHoy().subscribe({
       next: (data) => {
-        if (data) {
+        if (ciclo === this.cicloCargaActual && data) {
           this.resumen = {
             ventasHoy: Number(data.ventasHoy ?? 0),
             gananciaNetaHoy: Number(data.gananciaNetaHoy ?? 0),
@@ -120,7 +124,9 @@ export class Resumen implements OnInit, OnDestroy {
 
     this.api.listarStockBajo().subscribe({
       next: (data) => {
-        this.productosStockBajo = Array.isArray(data) ? data : [];
+        if (ciclo === this.cicloCargaActual) {
+          this.productosStockBajo = Array.isArray(data) ? data : [];
+        }
         alTerminar();
       },
       error: () => alTerminar()
@@ -128,7 +134,9 @@ export class Resumen implements OnInit, OnDestroy {
 
     this.api.listarVentasHoy().subscribe({
       next: (data) => {
-        this.ventasHoy = Array.isArray(data) ? data : [];
+        if (ciclo === this.cicloCargaActual) {
+          this.ventasHoy = Array.isArray(data) ? data : [];
+        }
         alTerminar();
       },
       error: () => alTerminar()

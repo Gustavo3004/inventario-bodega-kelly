@@ -197,8 +197,12 @@ export class Fiados implements OnInit, OnDestroy {
         this.cargarClientes();
         this.mostrarPopupExito(`Cliente "${nombreGuardado}" registrado`);
       },
-      error: () => {
-        this.errorMsg.set('Error al guardar el cliente de fiado.');
+      error: (err) => {
+        const msg =
+          typeof err?.error === 'string' && err.error.trim()
+            ? err.error.trim()
+            : err?.error?.message || 'Error al guardar el cliente de fiado.';
+        this.errorMsg.set(msg);
         this.guardando.set(false);
       }
     });
@@ -249,7 +253,10 @@ export class Fiados implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.guardando.set(false);
-        const msg = typeof err?.error === 'string' ? err.error : 'No se pudieron actualizar los datos del cliente.';
+        const msg =
+          typeof err?.error === 'string' && err.error.trim()
+            ? err.error.trim()
+            : err?.error?.message || 'No se pudieron actualizar los datos del cliente.';
         this.errorMsg.set(msg);
       }
     });
@@ -292,7 +299,10 @@ export class Fiados implements OnInit, OnDestroy {
       error: (err) => {
         this.eliminando.set(false);
         this.clienteAEliminar.set(null);
-        const msg = typeof err?.error === 'string' ? err.error : 'No se pudo eliminar el cliente.';
+        const msg =
+          typeof err?.error === 'string' && err.error.trim()
+            ? err.error.trim()
+            : err?.error?.message || 'No se pudo eliminar el cliente.';
         this.errorMsg.set(msg);
       }
     });
@@ -335,6 +345,14 @@ export class Fiados implements OnInit, OnDestroy {
       return;
     }
 
+    const saldoActual = Number(cliente.saldoActual ?? 0);
+    if (Number(this.montoAbono) > saldoActual) {
+      this.errorMsg.set(
+        `El monto ingresado (S/ ${Number(this.montoAbono).toFixed(2)}) excede la deuda pendiente (S/ ${saldoActual.toFixed(2)}).`
+      );
+      return;
+    }
+
     this.guardando.set(true);
     this.errorMsg.set('');
     const montoPagado = Number(this.montoAbono);
@@ -363,8 +381,12 @@ export class Fiados implements OnInit, OnDestroy {
         }
         this.mostrarPopupExito(`Abono de S/ ${montoPagado.toFixed(2)} registrado`);
       },
-      error: () => {
-        this.errorMsg.set('No se pudo registrar el abono.');
+      error: (err) => {
+        const msg =
+          typeof err?.error === 'string' && err.error.trim()
+            ? err.error.trim()
+            : err?.error?.message || 'El monto del abono excede la deuda pendiente o no se pudo registrar.';
+        this.errorMsg.set(msg);
         this.guardando.set(false);
       }
     });

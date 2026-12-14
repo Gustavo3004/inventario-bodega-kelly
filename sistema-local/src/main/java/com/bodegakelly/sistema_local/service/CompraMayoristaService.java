@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -29,7 +30,7 @@ public class CompraMayoristaService {
 
     @Transactional
     public CompraMayoristaResponse registrar(CompraMayoristaRequest req) {
-        if (req.items() == null || req.items().isEmpty()) {
+        if (req == null || req.items() == null || req.items().isEmpty()) {
             throw new IllegalArgumentException("Agrega al menos un producto a la compra.");
         }
 
@@ -50,20 +51,14 @@ public class CompraMayoristaService {
                 ? req.nota().trim()
                 : "Boleta N." + (compraRepository.count() + 1);
 
-        BigDecimal sumaCalculada = req.items().stream()
-                .map(i -> i.costoPaquete() != null ? i.costoPaquete() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal totalFinal = (req.total() != null && req.total().compareTo(BigDecimal.ZERO) > 0)
-                ? req.total()
-                : sumaCalculada;
+        BigDecimal sumaCalculada = BigDecimal.ZERO;
 
         CompraMayorista compra = CompraMayorista.builder()
                 .proveedor(proveedor)
                 .mayorista(nombreMayorista)
                 .fechaCompra(req.fecha() != null ? req.fecha() : LocalDate.now())
                 .nota(notaFinal)
-                .totalCompra(totalFinal)
+                .totalCompra(BigDecimal.ZERO)
                 .build();
 
         for (DetalleCompraItemRequest itemReq : req.items()) {
@@ -72,17 +67,49 @@ public class CompraMayoristaService {
                 continue;
             }
 
+            int unidades = itemReq.unidades() != null ? itemReq.unidades() : 0;
+            if (unidades <= 0) {
+                throw new IllegalArgumentException("Las unidades para '" + nombreProd + "' deben ser mayores a 0.");
+            }
+
+            BigDecimal costoPaquete = itemReq.costoPaquete() != null ? itemReq.costoPaquete() : BigDecimal.ZERO;
+            if (costoPaquete.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("El costo para '" + nombreProd + "' no puede ser negativo.");
+            }
+
             Producto producto = null;
             if (itemReq.productoId() != null) {
                 producto = productoRepository.findById(itemReq.productoId()).orElse(null);
             }
 
+            if (producto != null && Boolean.TRUE.equals(producto.getActivo())) {
+                BigDecimal stockActual = producto.getStockActual() != null
+                        ? producto.getStockActual()
+                        : BigDecimal.ZERO;
+                producto.setStockActual(stockActual.add(BigDecimal.valueOf(unidades)));
+                producto.setUnidadesPaquete(unidades);
+
+                if (costoPaquete.compareTo(BigDecimal.ZERO) > 0) {
+                    producto.setCostoPaquete(costoPaquete);
+                    BigDecimal costoUnitario = costoPaquete.divide(
+                            BigDecimal.valueOf(unidades),
+                            2,
+                            RoundingMode.HALF_UP
+                    );
+                    producto.setCostoCompraActual(costoUnitario);
+                }
+
+                productoRepository.save(producto);
+            }
+
+            sumaCalculada = sumaCalculada.add(costoPaquete);
+
             DetalleCompraMayorista detalle = DetalleCompraMayorista.builder()
                     .compra(compra)
                     .producto(producto)
                     .productoNombre(nombreProd)
-                    .unidades(itemReq.unidades() != null ? itemReq.unidades() : 1)
-                    .costoPaquete(itemReq.costoPaquete() != null ? itemReq.costoPaquete() : BigDecimal.ZERO)
+                    .unidades(unidades)
+                    .costoPaquete(costoPaquete)
                     .build();
 
             compra.getItems().add(detalle);
@@ -92,16 +119,42 @@ public class CompraMayoristaService {
             throw new IllegalArgumentException("Ingresa el nombre de al menos un producto.");
         }
 
+        BigDecimal totalFinal = (req.total() != null && req.total().compareTo(BigDecimal.ZERO) > 0)
+                ? req.total()
+                : sumaCalculada;
+
+        if (totalFinal.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El total de la compra debe ser mayor a 0.");
+        }
+
+        compra.setTotalCompra(totalFinal);
         CompraMayorista guardada = compraRepository.save(compra);
         return toResponse(guardada);
     }
 
     @Transactional
     public void eliminar(Long id) {
-        if (!compraRepository.existsById(id)) {
-            throw new IllegalArgumentException("La compra no existe.");
+        CompraMayorista compra = compraRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("La compra no existe."));
+
+        if (compra.getItems() != null) {
+            for (DetalleCompraMayorista det : compra.getItems()) {
+                Producto producto = det.getProducto();
+                if (producto != null && det.getUnidades() != null && det.getUnidades() > 0) {
+                    BigDecimal stockActual = producto.getStockActual() != null
+                            ? producto.getStockActual()
+                            : BigDecimal.ZERO;
+                    BigDecimal nuevoStock = stockActual.subtract(BigDecimal.valueOf(det.getUnidades()));
+                    if (nuevoStock.compareTo(BigDecimal.ZERO) < 0) {
+                        nuevoStock = BigDecimal.ZERO;
+                    }
+                    producto.setStockActual(nuevoStock);
+                    productoRepository.save(producto);
+                }
+            }
         }
-        compraRepository.deleteById(id);
+
+        compraRepository.delete(compra);
     }
 
     private CompraMayoristaResponse toResponse(CompraMayorista c) {

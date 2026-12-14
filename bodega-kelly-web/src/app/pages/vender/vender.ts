@@ -106,6 +106,9 @@ export class Vender implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.sseSub?.unsubscribe();
+    if (this.timerExito) {
+      clearTimeout(this.timerExito);
+    }
     this.desbloquearScrollFondo();
     this.sincronizarCarrito();
   }
@@ -698,7 +701,18 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   fijarCantidad(item: any, valor: number): void {
-    item.cantidad = valor;
+    const stockDisp = Number(item.producto.stockActual ?? 0);
+    const num = Number(valor ?? 0);
+    if (num <= 0) {
+      this.eliminarDelCarrito(item);
+      return;
+    }
+    if (num > stockDisp) {
+      item.cantidad = stockDisp;
+      this.mostrarPopupError(`Solo quedan ${stockDisp} unidad(es) disponibles.`);
+    } else {
+      item.cantidad = Math.round(num * 1000) / 1000;
+    }
     this.sincronizarCarrito();
     this.cdr.detectChanges();
   }

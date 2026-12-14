@@ -79,6 +79,9 @@ public class BodegaService {
             }
             cliente = clienteFiadoRepo.findById(request.getClienteFiadoId())
                     .orElseThrow(() -> new IllegalArgumentException("Cliente de fiado no encontrado."));
+            if (Boolean.FALSE.equals(cliente.getActivo())) {
+                throw new IllegalArgumentException("El cliente seleccionado está inactivo.");
+            }
             venta.setClienteFiado(cliente);
         }
 
@@ -90,12 +93,22 @@ public class BodegaService {
             Producto producto = productoRepo.findById(item.getProductoId())
                     .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado ID: " + item.getProductoId()));
 
+            if (Boolean.FALSE.equals(producto.getActivo())) {
+                throw new IllegalArgumentException("El producto '" + producto.getNombre() + "' está inactivo.");
+            }
+
             BigDecimal cantidad = safeBigDecimal(item.getCantidad());
             if (cantidad.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new IllegalArgumentException("La cantidad debe ser mayor a 0 para: " + producto.getNombre());
             }
 
             BigDecimal stockActual = safeBigDecimal(producto.getStockActual());
+            if (stockActual.compareTo(cantidad) < 0) {
+                throw new IllegalArgumentException(
+                        "Stock insuficiente para '" + producto.getNombre() + "'. Disponible: " + stockActual
+                );
+            }
+
             producto.setStockActual(stockActual.subtract(cantidad));
             productoRepo.save(producto);
 
@@ -198,22 +211,35 @@ public class BodegaService {
 
     @Transactional
     public Producto registrarCompraAbastecimiento(CompraAbastecimientoDTO dto) {
+        if (dto == null || dto.getProductoId() == null) {
+            throw new IllegalArgumentException("Debe indicar el producto a abastecer.");
+        }
+
         Producto producto = productoRepo.findById(dto.getProductoId())
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado."));
 
         BigDecimal cantidadComprada = safeBigDecimal(dto.getCantidadComprada());
-        BigDecimal stockActual = safeBigDecimal(producto.getStockActual());
+        if (cantidadComprada.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("La cantidad comprada debe ser mayor a cero.");
+        }
 
+        BigDecimal costoUnitario = safeBigDecimal(dto.getCostoUnitarioCompra());
+        BigDecimal precioVentaNuevo = safeBigDecimal(dto.getPrecioVentaNuevo());
+        if (costoUnitario.compareTo(BigDecimal.ZERO) < 0 || precioVentaNuevo.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("Los costos y precios de venta no pueden ser negativos.");
+        }
+
+        BigDecimal stockActual = safeBigDecimal(producto.getStockActual());
         producto.setStockActual(stockActual.add(cantidadComprada));
-        producto.setCostoCompraActual(safeBigDecimal(dto.getCostoUnitarioCompra()));
-        producto.setPrecioVentaActual(safeBigDecimal(dto.getPrecioVentaNuevo()));
+        producto.setCostoCompraActual(costoUnitario);
+        producto.setPrecioVentaActual(precioVentaNuevo);
         Producto actualizado = productoRepo.save(producto);
 
         HistorialCompra historial = new HistorialCompra();
         historial.setProducto(actualizado);
         historial.setCantidadComprada(cantidadComprada);
-        historial.setCostoUnitarioCompra(safeBigDecimal(dto.getCostoUnitarioCompra()));
-        historial.setPrecioVentaNuevo(safeBigDecimal(dto.getPrecioVentaNuevo()));
+        historial.setCostoUnitarioCompra(costoUnitario);
+        historial.setPrecioVentaNuevo(precioVentaNuevo);
         historial.setProveedor(dto.getProveedor());
         historialCompraRepo.save(historial);
 
@@ -222,6 +248,10 @@ public class BodegaService {
 
     @Transactional
     public ClienteFiado registrarAbonoFiado(AbonoFiadoDTO dto) {
+        if (dto == null || dto.getClienteId() == null) {
+            throw new IllegalArgumentException("Debe indicar el cliente del abono.");
+        }
+
         ClienteFiado cliente = clienteFiadoRepo.findById(dto.getClienteId())
                 .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado."));
 
@@ -231,10 +261,17 @@ public class BodegaService {
         }
 
         BigDecimal saldoActual = safeBigDecimal(cliente.getSaldoActual());
-        BigDecimal nuevoSaldo = saldoActual.subtract(montoAbono);
-        if (nuevoSaldo.compareTo(BigDecimal.ZERO) < 0) {
-            nuevoSaldo = BigDecimal.ZERO;
+        if (saldoActual.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("El cliente '" + cliente.getNombre() + "' no tiene saldo pendiente.");
         }
+
+        if (montoAbono.compareTo(saldoActual) > 0) {
+            throw new IllegalArgumentException(
+                    "El abono (S/ " + montoAbono + ") no puede superar el saldo pendiente (S/ " + saldoActual + ")."
+            );
+        }
+
+        BigDecimal nuevoSaldo = saldoActual.subtract(montoAbono);
         cliente.setSaldoActual(nuevoSaldo);
         cliente.setFechaActualizacion(LocalDateTime.now());
         ClienteFiado clienteActualizado = clienteFiadoRepo.save(cliente);
