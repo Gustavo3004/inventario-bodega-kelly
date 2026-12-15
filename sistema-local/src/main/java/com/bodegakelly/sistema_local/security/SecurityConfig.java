@@ -2,6 +2,7 @@ package com.bodegakelly.sistema_local.security;
 
 import com.bodegakelly.sistema_local.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -23,6 +24,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -31,6 +33,9 @@ import java.util.List;
 public class SecurityConfig {
 
     private final UsuarioRepository usuarioRepository;
+
+    @Value("${app.cors.allowed-origins:http://localhost:4200,http://127.0.0.1:4200}")
+    private String allowedOriginsRaw;
 
     @Bean
     public UserDetailsService userDetailsService() {
@@ -82,20 +87,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/usuarios").hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/auth/usuarios/**").hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/auth/usuarios/**").hasAnyRole("SUPERADMIN", "ADMIN")
-                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("SUPERADMIN")
 
-                        // Trazabilidad de ventas y fiados: solo ADMIN / SUPERADMIN
                         .requestMatchers("/api/trazabilidad/**").hasAnyRole("SUPERADMIN", "ADMIN")
-
-                        // Ventas y fiados: operativos para SUPERADMIN, ADMIN y VISOR
                         .requestMatchers("/api/ventas/**", "/api/fiados/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
-
-                        // Lectura de catálogo: SUPERADMIN, ADMIN y VISOR
                         .requestMatchers(HttpMethod.GET, "/api/productos/**", "/api/categorias/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
-
-                        // Escritura y borrado de catálogo: solo ADMIN / SUPERADMIN
                         .requestMatchers(HttpMethod.POST, "/api/productos/**", "/api/categorias/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/productos/**", "/api/categorias/**")
@@ -115,10 +113,15 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> origenes = Arrays.stream(allowedOriginsRaw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("*"));
+        config.setAllowedOrigins(origenes);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("*"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin"));
         config.setAllowCredentials(false);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

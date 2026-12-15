@@ -1,5 +1,6 @@
 package com.bodegakelly.sistema_local.service;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -13,7 +14,6 @@ public class SseService {
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
     public SseEmitter suscribir() {
-        // 0L = sin timeout fijo (el navegador reconecta automáticamente si se corta)
         SseEmitter emitter = new SseEmitter(0L);
         emitters.add(emitter);
 
@@ -34,6 +34,17 @@ public class SseService {
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name(evento).data("actualizado"));
+            } catch (IOException e) {
+                emitters.remove(emitter);
+            }
+        }
+    }
+
+    @Scheduled(fixedDelay = 25000)
+    public void enviarHeartbeat() {
+        for (SseEmitter emitter : emitters) {
+            try {
+                emitter.send(SseEmitter.event().name("ping").data("keepalive"));
             } catch (IOException e) {
                 emitters.remove(emitter);
             }

@@ -12,14 +12,29 @@ export class TiempoRealService implements OnDestroy {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private destruido = false;
 
+  private readonly onVisibilityChange = () => {
+    if (
+      !this.destruido &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      (!this.eventSource || this.eventSource.readyState === EventSource.CLOSED)
+    ) {
+      this.limpiarReconexion();
+      this.conectar();
+    }
+  };
+
   constructor() {
     this.conectar();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
   }
 
   private resolverStreamUrl(): string {
     const baseConfigurada = (environment?.apiUrl || '').trim().replace(/\/+$/, '');
 
-    if (baseConfigurada && !baseConfigurada.includes('localhost') && !baseConfigurada.includes('127.0.0.1')) {
+    if (environment?.production && baseConfigurada) {
       const apiBase = baseConfigurada.endsWith('/api') ? baseConfigurada : `${baseConfigurada}/api`;
       return `${apiBase}/sse/stream`;
     }
@@ -89,6 +104,9 @@ export class TiempoRealService implements OnDestroy {
 
   ngOnDestroy(): void {
     this.destruido = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
     this.limpiarReconexion();
     this.eventSource?.close();
     this.eventSource = null;

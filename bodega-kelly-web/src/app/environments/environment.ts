@@ -1,12 +1,18 @@
-const TUNEL_BACKEND_URL = 'https://examines-myself-nested-featuring.trycloudflare.com';
+const TUNEL_BACKEND_URL = 'https://bodegakelly.gustavosystem.com';
+
+const esDominioPersonal =
+  typeof window !== 'undefined' &&
+  window.location.hostname.endsWith('.gustavosystem.com');
 
 const esTunelCloudflare =
   typeof window !== 'undefined' &&
-  window.location.hostname.endsWith('.trycloudflare.com');
+  (window.location.hostname.endsWith('.trycloudflare.com') || esDominioPersonal);
 
 export const environment = {
-  production: false,
+  production: esDominioPersonal,
   apiUrl: esTunelCloudflare
     ? TUNEL_BACKEND_URL
-    : `http://${window.location.hostname}:8080`
+    : typeof window !== 'undefined'
+      ? `http://${window.location.hostname}:8080`
+      : 'http://localhost:8080'
 };
