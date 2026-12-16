@@ -52,7 +52,7 @@
         </div>
 
         <div class="cm-items">
-          @for (it of c.items; track $index) {
+          @for (it of c.items; track it.producto + '-' + $index) {
             <div class="cm-item-row">
               <span>
                 <strong>{{ it.unidades }} und.</strong> · {{ it.producto }}

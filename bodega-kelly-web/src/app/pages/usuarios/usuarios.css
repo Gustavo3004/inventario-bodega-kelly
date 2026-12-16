@@ -1,3 +1,8 @@
+:host {
+  display: block;
+  background-color: #ffffff;
+}
+
 .cm-page {
   --negro: #111827;
   --blanco: #ffffff;
@@ -11,6 +16,7 @@
   margin: 0 auto;
   padding: 8px 6px 40px;
   color: var(--negro);
+  background-color: var(--blanco);
 }
 
 .cm-header {
@@ -87,12 +93,7 @@
   padding: 9px 12px;
   font-size: 0.92rem;
   outline: none;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.cm-input:focus {
-  border-color: var(--negro);
-  box-shadow: 0 2px 0 var(--negro);
+  transition: none;
 }
 
 .cm-input:disabled {
@@ -117,7 +118,7 @@
   border-radius: 11px;
   font-weight: 800;
   cursor: pointer;
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
+  transition: none;
 }
 
 .cm-btn-secondary {
@@ -129,11 +130,6 @@
   font-size: 0.88rem;
 }
 
-.cm-btn-secondary:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 0 var(--negro);
-}
-
 .cm-btn-green {
   background: var(--verde);
   color: var(--blanco);
@@ -143,11 +139,6 @@
   font-size: 0.88rem;
 }
 
-.cm-btn-green:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 0 var(--negro);
-}
-
 .cm-btn-danger {
   background: var(--rojo);
   color: var(--blanco);
@@ -155,11 +146,6 @@
   box-shadow: 0 3px 0 var(--negro);
   padding: 8px 15px;
   font-size: 0.88rem;
-}
-
-.cm-btn-danger:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 0 var(--negro);
 }
 
 .cm-btn-sm {
@@ -175,11 +161,6 @@
   box-shadow: 0 2px 0 var(--negro);
   padding: 5px 9px;
   font-size: 0.82rem;
-}
-
-.cm-btn-danger-sm:hover:not(:disabled) {
-  background: var(--rojo);
-  color: var(--blanco);
 }
 
 .cm-btn-secondary:disabled,
@@ -302,10 +283,13 @@
   position: relative;
   display: flex;
   align-items: center;
+  background: var(--blanco);
 }
 
 .cm-input-password {
   padding-right: 42px;
+  background: var(--blanco);
+  transition: none;
 }
 
 .cm-password-toggle {
@@ -323,9 +307,5 @@
   justify-content: center;
   font-size: 1rem;
   cursor: pointer;
-}
-
-.cm-password-toggle:hover {
-  color: var(--negro);
-  background: #f1f5f9;
+  transition: none;
 }

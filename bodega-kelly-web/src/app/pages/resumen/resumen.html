@@ -1,5 +1,4 @@
 <div class="resumen-page">
-  <!-- Encabezado -->
   <div class="resumen-header">
     <div>
       <span class="resumen-kicker">
@@ -26,7 +25,6 @@
     </div>
   </div>
 
-  <!-- 4 Tarjetas principales en blanco y negro -->
   <div class="kpi-grid">
     <div class="kpi-card kpi-ganancia">
       <div class="kpi-top">
@@ -70,7 +68,6 @@
     </div>
   </div>
 
-  <!-- Registro de ventas en medio -->
   <section class="ventas-panel">
     <div class="seccion-head">
       <h5 class="seccion-titulo mb-0">
@@ -87,7 +84,7 @@
     </div>
 
     <div *ngIf="ventasHoy.length > 0" class="ventas-lista">
-      <div *ngFor="let v of ventasHoy" class="venta-fila">
+      <div *ngFor="let v of ventasHoy; trackBy: trackByVentaId" class="venta-fila">
         <div class="venta-izq">
           <div class="venta-top-line">
             <span class="venta-id"><i class="bi bi-hash ico-panel"></i>{{ v.id }}</span>
@@ -119,7 +116,6 @@
     </div>
   </section>
 
-  <!-- Pop-up: Por pedir al proveedor (cierra con la X) -->
   <div
     *ngIf="mostrarPopupProveedor"
     class="proveedor-popup-backdrop"
@@ -146,7 +142,7 @@
       </div>
 
       <div *ngIf="productosStockBajo.length > 0" class="alerta-lista" style="max-height: 65vh; overflow-y: auto;">
-        <div *ngFor="let p of productosStockBajo" class="alerta-item">
+        <div *ngFor="let p of productosStockBajo; trackBy: trackByProductoBajoId" class="alerta-item">
           <span class="alerta-nombre">
             <i class="bi bi-box2 me-1 ico-stock-amarillo"></i>{{ p.nombre }}
           </span>

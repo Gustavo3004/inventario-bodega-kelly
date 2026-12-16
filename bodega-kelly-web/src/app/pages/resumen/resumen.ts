@@ -62,6 +62,14 @@ export class Resumen implements OnInit, OnDestroy {
     }
   }
 
+  trackByVentaId(_index: number, item: any): any {
+    return item?.id ?? _index;
+  }
+
+  trackByProductoBajoId(_index: number, item: any): any {
+    return item?.id ?? _index;
+  }
+
   obtenerClaseStock(stock: any): string {
     const cantidad = Number(stock ?? 0);
     if (cantidad <= 0) return 'stock-cero';

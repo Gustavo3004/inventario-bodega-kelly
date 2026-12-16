@@ -117,6 +117,10 @@ export class Trazabilidad implements OnInit, OnDestroy {
     }
   }
 
+  trackById(_index: number, item: { id?: number }): number | string {
+    return item?.id ?? _index;
+  }
+
   cargarTrazabilidad(): void {
     this.cargarComprasProveedores();
     this.cargando.set(true);

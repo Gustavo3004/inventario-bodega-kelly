@@ -1,6 +1,6 @@
 import { Component, OnInit, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, debounceTime } from 'rxjs';
 import { AuthService, RegisterRequest, UsuarioItem } from '../../services/auth.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 
@@ -39,11 +39,14 @@ export class Cuenta implements OnInit, OnDestroy {
     if (this.authService.esAdmin()) {
       this.cargarUsuarios();
 
-      this.sseSub = this.tiempoReal.escuchar('usuarios').subscribe(() => {
-        if (!this.creandoUsuario) {
-          this.cargarUsuarios();
-        }
-      });
+      this.sseSub = this.tiempoReal
+        .escuchar('usuarios')
+        .pipe(debounceTime(250))
+        .subscribe(() => {
+          if (!this.creandoUsuario && !this.cambiandoClave) {
+            this.cargarUsuarios();
+          }
+        });
     }
   }
 
@@ -53,7 +56,7 @@ export class Cuenta implements OnInit, OnDestroy {
 
   cargarUsuarios(): void {
     this.authService.listarUsuarios().subscribe({
-      next: (lista) => this.usuarios.set(lista),
+      next: (lista) => this.usuarios.set(lista || []),
       error: () => {}
     });
   }

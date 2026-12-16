@@ -10,7 +10,6 @@
     </button>
   </div>
 
-  <!-- Buscador y filtro por categoría -->
   <div class="filtros-bar">
     <div class="buscador-wrap">
       <input
@@ -35,7 +34,6 @@
     </select>
   </div>
 
-  <!-- Tabla de productos -->
   <div class="tabla-card">
     <div class="table-responsive">
       <table class="table align-middle mb-0 inv-tabla">
@@ -60,7 +58,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let p of productosFiltrados">
+          <tr *ngFor="let p of productosFiltrados; trackBy: trackByProductoId">
             <td>
               <div class="fw-bold text-dark text-nowrap">{{ p.nombre }}</div>
               <small class="text-muted d-block text-nowrap" *ngIf="p.codigoBarras">{{ p.codigoBarras }}</small>
@@ -116,7 +114,6 @@
     </div>
   </div>
 
-  <!-- Modal para crear nuevo producto -->
   <div *ngIf="esAdmin && modalNuevoAbierto" class="modal-backdrop-custom">
     <div class="modal-card-custom">
       <div class="modal-head-custom">
@@ -299,7 +296,6 @@
     </div>
   </div>
 
-  <!-- Modal para Editar Producto -->
   <div *ngIf="esAdmin && productoEditando" class="modal-backdrop-custom">
     <div class="modal-card-custom">
       <div class="modal-head-custom">
@@ -463,7 +459,6 @@
     </div>
   </div>
 
-  <!-- Modal de confirmación para eliminar producto -->
   <div *ngIf="esAdmin && productoAEliminar" class="modal-backdrop-custom">
     <div class="modal-card-custom modal-sm-custom text-center">
       <div class="icono-alerta-eliminar">
@@ -493,12 +488,10 @@
     </div>
   </div>
 
-  <!-- Notificación corta de éxito -->
   <div *ngIf="mensajeExito" class="toast-exito">
     <i class="bi bi-check-circle-fill me-2"></i>{{ mensajeExito }}
   </div>
 
-  <!-- Modal de error -->
   <div *ngIf="mensajeError" class="modal-backdrop-custom">
     <div class="modal-card-custom modal-sm-custom text-center">
       <div class="icono-error-modal">!</div>

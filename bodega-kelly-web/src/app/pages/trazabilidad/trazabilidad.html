@@ -70,7 +70,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let v of ventas()">
+            <tr *ngFor="let v of ventas(); trackBy: trackById">
               <td class="traz-mono">{{ v.fecha | date:'HH:mm' }}</td>
               <td><span class="traz-pill">{{ v.metodoPago }}</span></td>
               <td>{{ v.clienteFiado || '—' }}</td>
@@ -105,7 +105,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let m of movimientosFiado()">
+            <tr *ngFor="let m of movimientosFiado(); trackBy: trackById">
               <td class="traz-mono">{{ m.fecha | date:'HH:mm' }}</td>
               <td>
                 <span
@@ -146,7 +146,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let cp of comprasProveedores()">
+            <tr *ngFor="let cp of comprasProveedores(); trackBy: trackById">
               <td class="traz-mono">{{ cp.nota || ('Boleta N.' + (cp.numeroBoleta || cp.id)) }}</td>
               <td>{{ cp.mayorista || 'Mayorista general' }}</td>
               <td>{{ resumenItemsCompra(cp) }}</td>

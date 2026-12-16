@@ -17,7 +17,7 @@
       </div>
     }
 
-    <form (ngSubmit)="iniciarSesion()" autocomplete="off">
+    <form (ngSubmit)="iniciarSesion()" autocomplete="on">
       <div class="bk-login-field">
         <label for="bk-username" class="bk-login-label">Usuario o correo</label>
         <input
@@ -25,7 +25,7 @@
           type="text"
           name="username"
           [(ngModel)]="username"
-          autocomplete="off"
+          autocomplete="username"
           autocapitalize="none"
           spellcheck="false"
           class="bk-login-input"
@@ -41,13 +41,14 @@
             [type]="verPassword() ? 'text' : 'password'"
             name="password"
             [(ngModel)]="password"
-            autocomplete="new-password"
+            autocomplete="current-password"
             class="bk-login-input bk-password-input"
             required
           />
           <button
             type="button"
             class="bk-eye-btn"
+            (mousedown)="$event.preventDefault()"
             (click)="toggleVerPassword()"
             [attr.aria-label]="verPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"
             [title]="verPassword() ? 'Ocultar contraseña' : 'Ver contraseña'"

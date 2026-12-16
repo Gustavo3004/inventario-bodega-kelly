@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, of, tap } from 'rxjs';
 import { environment } from '../environments/environment';
 
 export interface ClienteFiado {
@@ -39,10 +39,21 @@ export interface NuevoClienteFiadoDTO {
   limiteCredito?: number | null;
 }
 
+export interface RegistroFiadoDTO {
+  clienteId: number;
+  monto: number;
+  nota?: string;
+}
+
 export interface AbonoFiadoDTO {
   clienteId: number;
   monto: number;
   nota?: string;
+}
+
+interface CacheEntry<T> {
+  data: T;
+  timestamp: number;
 }
 
 @Injectable({
@@ -51,6 +62,10 @@ export interface AbonoFiadoDTO {
 export class BodegaApiService {
   private http = inject(HttpClient);
   private readonly baseUrl = this.resolverBaseUrl();
+  private readonly ttlCacheMs = 5 * 60 * 1000;
+
+  private cacheClientes: CacheEntry<ClienteFiado[]> | null = null;
+  private cacheProductos: CacheEntry<any[]> | null = null;
 
   private resolverBaseUrl(): string {
     const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
@@ -64,9 +79,27 @@ export class BodegaApiService {
     return baseConfigurada.endsWith('/api') ? baseConfigurada : `${baseConfigurada}/api`;
   }
 
-  // --- Productos, Categorías, Ventas y Resumen ---
-  listarProductosActivos(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.baseUrl}/productos`);
+  private esVigente(entry: CacheEntry<unknown> | null): boolean {
+    return !!entry && (Date.now() - entry.timestamp) < this.ttlCacheMs;
+  }
+
+  invalidarCacheFiados(): void {
+    this.cacheClientes = null;
+  }
+
+  invalidarCacheProductos(): void {
+    this.cacheProductos = null;
+  }
+
+  listarProductosActivos(forzarRed = false): Observable<any[]> {
+    if (!forzarRed && this.esVigente(this.cacheProductos)) {
+      return of(this.cacheProductos!.data);
+    }
+    return this.http.get<any[]>(`${this.baseUrl}/productos`).pipe(
+      tap((res) => {
+        this.cacheProductos = { data: res || [], timestamp: Date.now() };
+      })
+    );
   }
 
   listarCategorias(): Observable<any[]> {
@@ -74,15 +107,21 @@ export class BodegaApiService {
   }
 
   crearProducto(payload: any): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/productos`, payload);
+    return this.http.post<any>(`${this.baseUrl}/productos`, payload).pipe(
+      tap(() => this.invalidarCacheProductos())
+    );
   }
 
   actualizarPrecioStockProducto(id: number, payload: any): Observable<any> {
-    return this.http.put<any>(`${this.baseUrl}/productos/${id}`, payload);
+    return this.http.put<any>(`${this.baseUrl}/productos/${id}`, payload).pipe(
+      tap(() => this.invalidarCacheProductos())
+    );
   }
 
   eliminarProducto(id: number): Observable<any> {
-    return this.http.delete<any>(`${this.baseUrl}/productos/${id}`);
+    return this.http.delete<any>(`${this.baseUrl}/productos/${id}`).pipe(
+      tap(() => this.invalidarCacheProductos())
+    );
   }
 
   listarStockBajo(): Observable<any[]> {
@@ -101,28 +140,54 @@ export class BodegaApiService {
     return this.http.get<any>(`${this.baseUrl}/ventas/resumen-hoy`);
   }
 
-  // --- Fiados ---
-  listarClientesFiado(): Observable<ClienteFiado[]> {
-    return this.http.get<ClienteFiado[]>(`${this.baseUrl}/fiados/clientes`);
+  listarClientesFiado(forzarRed = false): Observable<ClienteFiado[]> {
+    if (!forzarRed && this.esVigente(this.cacheClientes)) {
+      return of(this.cacheClientes!.data);
+    }
+    return this.http.get<ClienteFiado[]>(`${this.baseUrl}/fiados/clientes`).pipe(
+      tap((res) => {
+        this.cacheClientes = { data: res || [], timestamp: Date.now() };
+      })
+    );
   }
 
   crearClienteFiado(cliente: NuevoClienteFiadoDTO): Observable<ClienteFiado> {
-    return this.http.post<ClienteFiado>(`${this.baseUrl}/fiados/clientes`, cliente);
+    return this.http.post<ClienteFiado>(`${this.baseUrl}/fiados/clientes`, cliente).pipe(
+      tap(() => this.invalidarCacheFiados())
+    );
   }
 
   actualizarClienteFiado(id: number, cliente: NuevoClienteFiadoDTO): Observable<ClienteFiado> {
-    return this.http.put<ClienteFiado>(`${this.baseUrl}/fiados/clientes/${id}`, cliente);
+    return this.http.put<ClienteFiado>(`${this.baseUrl}/fiados/clientes/${id}`, cliente).pipe(
+      tap(() => this.invalidarCacheFiados())
+    );
   }
 
   eliminarClienteFiado(id: number): Observable<any> {
-    return this.http.delete<any>(`${this.baseUrl}/fiados/clientes/${id}`);
+    return this.http.delete<any>(`${this.baseUrl}/fiados/clientes/${id}`).pipe(
+      tap(() => this.invalidarCacheFiados())
+    );
   }
 
   obtenerMovimientosFiado(clienteId: number): Observable<MovimientoFiado[]> {
     return this.http.get<MovimientoFiado[]>(`${this.baseUrl}/fiados/clientes/${clienteId}/movimientos`);
   }
 
+  registrarFiadoDirecto(payload: RegistroFiadoDTO): Observable<ClienteFiado> {
+    return this.http.post<ClienteFiado>(`${this.baseUrl}/fiados/registrar`, payload).pipe(
+      tap(() => this.invalidarCacheFiados())
+    );
+  }
+
   registrarAbonoFiado(payload: AbonoFiadoDTO): Observable<ClienteFiado> {
-    return this.http.post<ClienteFiado>(`${this.baseUrl}/fiados/abonar`, payload);
+    return this.http.post<ClienteFiado>(`${this.baseUrl}/fiados/abonar`, payload).pipe(
+      tap(() => this.invalidarCacheFiados())
+    );
+  }
+
+  eliminarMovimientoFiado(movimientoId: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/fiados/movimientos/${movimientoId}`).pipe(
+      tap(() => this.invalidarCacheFiados())
+    );
   }
 }

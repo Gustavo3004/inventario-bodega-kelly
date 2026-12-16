@@ -13,5 +13,35 @@
     "name": "app.cors.allowed-origins",
     "type": "java.lang.String",
     "description": "A description for 'app.cors.allowed-origins'"
+  },
+  {
+    "name": "app.seed.superadmin.email",
+    "type": "java.lang.String",
+    "description": "A description for 'app.seed.superadmin.email'"
+  },
+  {
+    "name": "app.seed.kelly.username",
+    "type": "java.lang.String",
+    "description": "A description for 'app.seed.kelly.username'"
+  },
+  {
+    "name": "app.seed.kelly.password",
+    "type": "java.lang.String",
+    "description": "A description for 'app.seed.kelly.password'"
+  },
+  {
+    "name": "app.seed.superadmin.username",
+    "type": "java.lang.String",
+    "description": "A description for 'app.seed.superadmin.username'"
+  },
+  {
+    "name": "app.seed.superadmin.password",
+    "type": "java.lang.String",
+    "description": "A description for 'app.seed.superadmin.password'"
+  },
+  {
+    "name": "app.seed.kelly.email",
+    "type": "java.lang.String",
+    "description": "A description for 'app.seed.kelly.email'"
   }
 ]}

@@ -6,18 +6,20 @@
     </div>
 
     <section class="menu-grid-bw" aria-label="Accesos principales">
-      <a
-        *ngFor="let item of accesos(); let last = last; let total = count"
-        class="tile-bw"
-        [class.tile-bw-centrado]="last && total % 2 === 1"
-        [routerLink]="item.ruta"
-      >
-        <span class="tile-titulo">{{ item.titulo }}</span>
-        <div class="tile-icono-wrap">
-          <i class="bi" [ngClass]="item.icono"></i>
-        </div>
-        <small class="tile-sub">{{ item.descripcion }}</small>
-      </a>
+      @for (item of accesos(); track item.ruta; let last = $last; let total = $count) {
+        <a
+          class="tile-bw"
+          [class.tile-bw-principal]="item.principal"
+          [class.tile-bw-centrado]="last && total % 2 === 1"
+          [routerLink]="item.ruta"
+        >
+          <span class="tile-titulo">{{ item.titulo }}</span>
+          <div class="tile-icono-wrap">
+            <i class="bi" [ngClass]="item.icono"></i>
+          </div>
+          <small class="tile-sub">{{ item.descripcion }}</small>
+        </a>
+      }
     </section>
 
     <div class="bendicion-pie-wrap">

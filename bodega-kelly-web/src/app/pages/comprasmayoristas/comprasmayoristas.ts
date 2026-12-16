@@ -66,11 +66,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   proveedores = signal<Proveedor[]>([]);
   productosBD = signal<ProductoReferenciaBD[]>([]);
 
-  // Buscador de proveedor dentro del modal
   mostrarListaProveedores = signal(false);
   filtrandoProveedor = signal(false);
 
-  // Buscador de producto por fila
   filaBuscandoUid = signal<number | null>(null);
   modoFiltroActivoUid = signal<number | null>(null);
 
@@ -88,11 +86,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   errorListaProvMsg = signal('');
   exitoMsg = signal('');
 
-  // Selección de proveedor existente dentro de la compra
   proveedorId = signal<number | null>(null);
   mayorista = signal('');
 
-  // Alta de nuevo proveedor desde el botón exterior
   guardandoProveedor = signal(false);
   nuevoProveedorNombre = signal('');
   nuevoProveedorTelefono = signal('');
@@ -169,7 +165,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         ) {
           this.cargarComprasDesdeBD();
           this.cargarProveedoresDesdeBD();
-          this.cargarProductosDesdeBD();
+          this.cargarProductosDesdeBD(true);
         }
       });
 
@@ -183,7 +179,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         this.cargarComprasDesdeBD();
         this.cargarProveedoresDesdeBD();
       }
-    }, 15000);
+    }, 60000);
   }
 
   ngOnDestroy(): void {
@@ -239,7 +235,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         this.compras.set(mapeadas);
       },
       error: () => {
-        this.compras.set([]);
+        if (this.compras().length === 0) {
+          this.compras.set([]);
+        }
       }
     });
   }
@@ -345,7 +343,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         }
       },
       error: () => {
-        this.proveedores.set([]);
+        if (this.proveedores().length === 0) {
+          this.proveedores.set([]);
+        }
       }
     });
   }
@@ -392,7 +392,6 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   cerrarModalListaProveedores(): void {
     this.mostrarModalListaProveedores.set(false);
     this.errorListaProvMsg.set('');
-    this.cargarProveedoresDesdeBD();
   }
 
   usarProveedorEnCompra(prov: Proveedor): void {
@@ -492,7 +491,6 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   cerrarModalProveedor(): void {
     this.mostrarModalProveedor.set(false);
     this.errorProveedorMsg.set('');
-    this.cargarProveedoresDesdeBD();
   }
 
   guardarNuevoProveedor(): void {
@@ -529,8 +527,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     });
   }
 
-  private cargarProductosDesdeBD(): void {
-    this.api.listarProductosActivos().subscribe({
+  private cargarProductosDesdeBD(forzarRed = false): void {
+    this.api.listarProductosActivos(forzarRed).subscribe({
       next: (res: any) => {
         const listaRaw = Array.isArray(res)
           ? res
@@ -551,7 +549,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         this.productosBD.set(Array.from(mapaUnicos.values()));
       },
       error: () => {
-        this.productosBD.set([]);
+        if (this.productosBD().length === 0) {
+          this.productosBD.set([]);
+        }
       }
     });
   }
@@ -706,8 +706,12 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.totalCompra.set(0);
     this.cerrarTodoDesplegable();
     this.errorMsg.set('');
-    this.cargarProveedoresDesdeBD();
-    this.cargarProductosDesdeBD();
+    if (this.proveedores().length === 0) {
+      this.cargarProveedoresDesdeBD();
+    }
+    if (this.productosBD().length === 0) {
+      this.cargarProductosDesdeBD();
+    }
     this.mostrarModal.set(true);
   }
 
@@ -715,8 +719,6 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.cerrarTodoDesplegable();
     this.mostrarModal.set(false);
     this.errorMsg.set('');
-    this.cargarComprasDesdeBD();
-    this.cargarProveedoresDesdeBD();
   }
 
   agregarFilaItem(): void {
@@ -768,7 +770,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       next: (res) => {
         const creada = this.mapearCompraDesdeBackend(res);
         this.compras.update(actuales => [creada, ...actuales]);
-        this.cargarProductosDesdeBD();
+        this.cargarProductosDesdeBD(true);
         this.mostrarModal.set(false);
         this.errorMsg.set('');
         this.exitoMsg.set(`Compra guardada (${creada.nota || notaFinal})`);

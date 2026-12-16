@@ -178,6 +178,7 @@
               <button
                 type="button"
                 class="cm-password-toggle"
+                (mousedown)="$event.preventDefault()"
                 (click)="alternarVerPassword()"
                 [attr.aria-label]="mostrarPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
                 [title]="mostrarPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
@@ -252,6 +253,7 @@
               <button
                 type="button"
                 class="cm-password-toggle"
+                (mousedown)="$event.preventDefault()"
                 (click)="alternarVerPasswordModal()"
                 [attr.aria-label]="mostrarPasswordModal() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
                 [title]="mostrarPasswordModal() ? 'Ocultar contraseña' : 'Mostrar contraseña'"

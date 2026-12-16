@@ -1,6 +1,7 @@
 package com.bodegakelly.sistema_local.controller;
 
 import com.bodegakelly.sistema_local.dto.AbonoFiadoDTO;
+import com.bodegakelly.sistema_local.dto.RegistroFiadoDTO;
 import com.bodegakelly.sistema_local.model.ClienteFiado;
 import com.bodegakelly.sistema_local.service.FiadoService;
 import com.bodegakelly.sistema_local.service.SseService;
@@ -13,7 +14,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/fiados")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class FiadoController {
 
     private final FiadoService fiadoService;
@@ -68,12 +68,34 @@ public class FiadoController {
         return fiadoService.listarMovimientos(id);
     }
 
+    @PostMapping("/registrar")
+    public ResponseEntity<?> registrarFiado(@RequestBody RegistroFiadoDTO dto) {
+        try {
+            ClienteFiado actualizado = fiadoService.registrarFiadoDirecto(dto);
+            sseService.notificar("fiados");
+            return ResponseEntity.ok(actualizado);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
     @PostMapping("/abonar")
     public ResponseEntity<?> registrarAbono(@RequestBody AbonoFiadoDTO dto) {
         try {
             ClienteFiado actualizado = fiadoService.registrarAbono(dto);
             sseService.notificar("fiados");
             return ResponseEntity.ok(actualizado);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/movimientos/{movimientoId}")
+    public ResponseEntity<?> eliminarMovimiento(@PathVariable Long movimientoId) {
+        try {
+            fiadoService.eliminarMovimiento(movimientoId);
+            sseService.notificar("fiados");
+            return ResponseEntity.ok().build();
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }

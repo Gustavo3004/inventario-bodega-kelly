@@ -1,9 +1,15 @@
+:host {
+  display: block;
+  background-color: #ffffff;
+}
+
 .bk-login-wrap {
   min-height: calc(100vh - 110px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px 12px;
+  background-color: #ffffff;
 }
 
 .bk-login-card {
@@ -100,12 +106,7 @@
   font-size: 0.95rem;
   font-weight: 600;
   outline: none;
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-}
-
-.bk-login-input:focus {
-  box-shadow: 3px 3px 0 #000000;
-  transform: translate(-1px, -1px);
+  transition: none;
 }
 
 .bk-login-btn {
@@ -124,17 +125,7 @@
   letter-spacing: 0.05em;
   box-shadow: 4px 4px 0 #16a34a;
   cursor: pointer;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, opacity 0.15s ease;
-}
-
-.bk-login-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 #16a34a;
-}
-
-.bk-login-btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 #16a34a;
+  transition: none;
 }
 
 .bk-login-btn:disabled {
@@ -161,24 +152,17 @@
   gap: 6px;
 }
 
-.bk-login-tag {
-  padding: 3px 9px;
-  border: 1.5px solid #000000;
-  border-radius: 999px;
-  background: #f3f4f6;
-  color: #000000;
-  font-size: 0.72rem;
-  font-weight: 800;
-}
-
 .bk-password-wrap {
   position: relative;
   display: flex;
   align-items: center;
+  background: #ffffff;
 }
 
 .bk-password-input {
   padding-right: 44px;
+  background: #ffffff;
+  transition: none;
 }
 
 .bk-eye-btn {
@@ -198,13 +182,5 @@
   cursor: pointer;
   padding: 0;
   font-size: 1rem;
-  transition: background 0.12s ease, transform 0.08s ease;
-}
-
-.bk-eye-btn:hover {
-  background: #dcfce7;
-}
-
-.bk-eye-btn:active {
-  transform: translateY(-50%) scale(0.95);
+  transition: none;
 }

@@ -1,6 +1,7 @@
-import { Component, HostListener, computed, inject } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject } from '@angular/core';
 import { NgClass } from '@angular/common';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthService } from './services/auth.service';
 import { AvisoModalComponent } from './components/aviso-modal.component';
 
@@ -11,7 +12,7 @@ import { AvisoModalComponent } from './components/aviso-modal.component';
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
-export class App {
+export class App implements OnInit {
   private authService = inject(AuthService);
   private router = inject(Router);
 
@@ -19,6 +20,16 @@ export class App {
   esAdmin = computed(() => this.authService.esAdmin());
   menuAbierto = false;
   perfilAbierto = false;
+
+  ngOnInit(): void {
+    this.router.events
+      .pipe(filter((event) => event instanceof NavigationEnd))
+      .subscribe(() => {
+        if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      });
+  }
 
   nombreCortoPerfil(): string {
     const u = this.usuario();

@@ -56,7 +56,7 @@
   justify-content: center;
   text-align: center;
   text-decoration: none;
-  background: var(--blanco-puro);
+  background: #e2e8f0;
   color: var(--negro-puro);
   border-radius: 15px;
   padding: 20px 14px;
@@ -65,18 +65,38 @@
   box-shadow: 0 4px 0 var(--negro-puro);
   transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.14s ease, color 0.14s ease;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.tile-bw:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 0 var(--negro-puro);
-  background: var(--negro-puro);
-  color: var(--blanco-puro);
+@media (hover: hover) and (pointer: fine) {
+  .tile-bw:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 0 var(--negro-puro);
+    background: var(--negro-puro);
+    color: var(--blanco-puro);
+  }
+
+  .tile-bw:hover .tile-icono-wrap {
+    background: var(--negro-puro);
+    border-color: var(--blanco-puro);
+    color: var(--blanco-puro);
+  }
+
+  .tile-bw:hover .tile-sub {
+    color: #e5e7eb;
+  }
 }
 
 .tile-bw:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 var(--negro-puro);
+  background: #cbd5e1;
+  color: var(--negro-puro);
+}
+
+.tile-bw:focus,
+.tile-bw:focus-visible {
+  outline: none;
 }
 
 .tile-bw-centrado {
@@ -109,22 +129,12 @@
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
-.tile-bw:hover .tile-icono-wrap {
-  background: var(--negro-puro);
-  border-color: var(--blanco-puro);
-  color: var(--blanco-puro);
-}
-
 .tile-sub {
   font-size: 0.8rem;
   line-height: 1.25;
   color: var(--gris-texto);
   font-weight: 600;
   transition: color 0.14s ease;
-}
-
-.tile-bw:hover .tile-sub {
-  color: #e5e7eb;
 }
 
 .bendicion-pie-wrap {
@@ -214,15 +224,27 @@
   }
 }
 
-:host,
-.inicio-wrap,
-.inicio-container,
-.bk-inicio,
-.bk-panel-inicio,
-section,
-.container {
-  background: #ffffff !important;
-  background-color: #ffffff !important;
-  box-shadow: none !important;
-  border: none !important;
+.inicio-shell :is(.inicio-wrap, .inicio-container, .bk-inicio, .bk-panel-inicio, section, .container) {
+  background: #ffffff;
+  background-color: #ffffff;
+  box-shadow: none;
+  border: none;
+}
+
+.tile-bw.tile-bw-principal {
+  background: #e2e8f0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tile-bw.tile-bw-principal:hover {
+    background: #0f172a;
+    color: #ffffff;
+  }
+
+  .tile-bw.tile-bw-principal:hover .tile-titulo,
+  .tile-bw.tile-bw-principal:hover .tile-sub,
+  .tile-bw.tile-bw-principal:hover .tile-icono-wrap {
+    color: #ffffff;
+  }
 }

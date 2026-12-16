@@ -1,5 +1,4 @@
 <div class="bk-cuenta-grid">
-  <!-- Tarjeta de sesión y cambio de contraseña -->
   <section class="bk-card">
     <div class="bk-card-head">
       <h2 class="bk-card-title"><i class="bi bi-person-badge me-2"></i>Mi Cuenta</h2>
@@ -45,7 +44,6 @@
     </form>
   </section>
 
-  <!-- Solo visible para el rol ADMIN -->
   @if (authService.esAdmin()) {
     <section class="bk-card">
       <div class="bk-card-head">

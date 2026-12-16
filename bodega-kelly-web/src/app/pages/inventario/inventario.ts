@@ -96,7 +96,7 @@ export class Inventario implements OnInit, OnDestroy {
           !this.guardandoEdicion &&
           !this.eliminando
         ) {
-          this.cargarDatos();
+          this.cargarDatos(true);
         }
       });
   }
@@ -144,8 +144,8 @@ export class Inventario implements OnInit, OnDestroy {
     };
   }
 
-  cargarDatos(): void {
-    this.api.listarProductosActivos().subscribe({
+  cargarDatos(forzarRed = false): void {
+    this.api.listarProductosActivos(forzarRed).subscribe({
       next: (data) => {
         this.productos = Array.isArray(data) ? data : [];
         this.cdr.detectChanges();
@@ -389,7 +389,7 @@ export class Inventario implements OnInit, OnDestroy {
     this.api.crearProducto(payload).subscribe({
       next: () => {
         this.guardandoNuevo = false;
-        this.cargarDatos();
+        this.cargarDatos(true);
         this.mostrarExito(`"${nombreLimpio}" agregado`);
 
         if (seguirAgregando) {
@@ -500,7 +500,7 @@ export class Inventario implements OnInit, OnDestroy {
         this.guardandoEdicion = false;
         this.productoEditando = null;
         this.mostrarPaqueteEdit = false;
-        this.cargarDatos();
+        this.cargarDatos(true);
         this.mostrarExito('Producto actualizado');
       },
       error: (err) => {
@@ -528,7 +528,7 @@ export class Inventario implements OnInit, OnDestroy {
         this.eliminando = false;
         this.productoAEliminar = null;
         this.productoEditando = null;
-        this.cargarDatos();
+        this.cargarDatos(true);
         this.mostrarExito('Producto eliminado');
       },
       error: (err: any) => {
@@ -552,5 +552,9 @@ export class Inventario implements OnInit, OnDestroy {
   private mostrarError(texto: string): void {
     this.mensajeError = texto;
     this.cdr.detectChanges();
+  }
+
+  trackByProductoId(_index: number, item: any): any {
+    return item?.id ?? _index;
   }
 }

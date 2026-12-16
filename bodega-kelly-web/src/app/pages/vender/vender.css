@@ -1,3 +1,8 @@
+:host {
+  display: block;
+  background-color: #f8fafc;
+}
+
 .vender-page {
   --negro: #111827;
   --blanco: #ffffff;
@@ -22,7 +27,6 @@
   scrollbar-width: none;
 }
 
-/* Botón interactivo del carrito en verde esmeralda (estilo Uber Eats / Rappi / Tambo) */
 .btn-carrito-top {
   position: fixed;
   top: 84px;
@@ -85,7 +89,6 @@
   font-weight: 800;
 }
 
-/* Buscador y recientes */
 .buscador-box {
   position: relative;
   margin-bottom: 12px;
@@ -198,7 +201,6 @@
   touch-action: manipulation;
 }
 
-/* Categorías */
 .categorias-bar-wrap {
   position: relative;
   display: flex;
@@ -255,7 +257,6 @@
   }
 }
 
-/* Subcategorías y marcas */
 .filtros-scroll {
   display: flex;
   flex-wrap: nowrap;
@@ -377,7 +378,6 @@
   font-weight: 700;
 }
 
-/* Catálogo de productos */
 .catalogo-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -498,7 +498,6 @@
   color: var(--negro);
 }
 
-/* Indicador de inventario: rojo (0), amarillo (1-5), verde (>5) */
 .prod-stock {
   font-size: 0.74rem;
   font-weight: 800;
@@ -529,7 +528,6 @@
   color: #ffffff;
 }
 
-/* Controles -, cantidad, + (con + en verde) */
 .prod-controles-qty {
   display: flex;
   align-items: center;
@@ -595,12 +593,10 @@
   cursor: not-allowed;
 }
 
-/* Pop-up deslizable del carrito en blanco y negro (bloquea movimiento del fondo) */
 .carrito-drawer-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(17, 24, 39, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -747,7 +743,6 @@
   text-align: right;
 }
 
-/* Bloque de cobro separado */
 .bloque-cobro {
   background: var(--fondo);
   border: 2px solid var(--negro);
@@ -910,10 +905,100 @@
 }
 
 .qr-frame-bw {
+  width: 192px;
+  height: 226px;
+  padding: 0;
+  border-radius: 18px;
+  border: 2px solid #111827;
+  background: #ffffff;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.qr-frame-clickable:hover {
+  transform: scale(1.02);
+}
+
+.qr-img-encajada {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 16px;
+  display: block;
+}
+
+.qr-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 10020;
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+
+.qr-zoom-card {
+  width: 100%;
+  max-width: 460px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: var(--blanco);
+  color: var(--negro);
   border: 2px solid var(--negro);
-  border-radius: 14px;
-  padding: 8px;
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: 0 8px 0 var(--negro);
+}
+
+.qr-zoom-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.qr-zoom-titulo {
+  font-size: 1.15rem;
+  font-weight: 900;
+  margin: 0;
+}
+
+.qr-zoom-sub {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--gris-texto);
+  margin-top: 2px;
+}
+
+.qr-zoom-sub strong {
+  color: var(--negro);
+  font-weight: 900;
+}
+
+.qr-zoom-frame {
+  border: 2px solid var(--negro);
+  border-radius: 18px;
+  padding: 10px;
+  background: var(--blanco);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.qr-img-ampliada {
+  width: 100%;
+  max-width: 340px;
+  max-height: 62vh;
+  object-fit: contain;
+  display: block;
+  border-radius: 12px;
 }
 
 .btn-nuevo-vecino-bw {
@@ -958,12 +1043,10 @@
   cursor: not-allowed;
 }
 
-/* Pop-ups centrados en medio de la pantalla */
 .popup-exito-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(17, 24, 39, 0.45);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1015,7 +1098,6 @@
   position: fixed;
   inset: 0;
   background: rgba(17, 24, 39, 0.55);
-  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1077,22 +1159,4 @@
   cursor: pointer;
   touch-action: manipulation;
   box-shadow: 0 3px 0 var(--negro);
-}
-
-.qr-frame-bw {
-  width: 192px;
-  height: 226px;
-  padding: 0;
-  border-radius: 18px;
-  border: 2px solid #111827;
-  background: #ffffff;
-  overflow: hidden;
-}
-
-.qr-img-encajada {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 16px;
-  display: block;
 }

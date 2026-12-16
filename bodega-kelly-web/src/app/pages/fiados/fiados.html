@@ -54,26 +54,45 @@
                 <i class="bi me-1" [ngClass]="(c.saldoActual ?? 0) <= 0 ? 'bi-check-circle-fill' : 'bi-cash-stack'"></i>S/ {{ (c.saldoActual ?? 0) | number:'1.2-2' }}
               </div>
 
-              <button
-                type="button"
-                class="btn-delete-bw"
-                title="Eliminar cliente (solo sin deuda pendiente)"
-                aria-label="Eliminar cliente"
-                (click)="pedirConfirmarEliminarCliente(c)"
-              >
-                <i class="bi bi-trash3"></i>
-              </button>
+              <div class="right-action-stack">
+                <button
+                  type="button"
+                  class="btn-delete-bw"
+                  title="Eliminar cliente (solo sin deuda pendiente)"
+                  aria-label="Eliminar cliente"
+                  (click)="pedirConfirmarEliminarCliente(c)"
+                >
+                  <i class="bi bi-trash3"></i>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-toggle-acciones-movil"
+                  [title]="estaExpandidoMovil(c.id) ? 'Ocultar acciones' : 'Mostrar más acciones'"
+                  [attr.aria-label]="estaExpandidoMovil(c.id) ? 'Ocultar acciones' : 'Mostrar más acciones'"
+                  [attr.aria-expanded]="estaExpandidoMovil(c.id)"
+                  (click)="toggleAccionesMovil(c.id)"
+                >
+                  <i class="bi" [ngClass]="estaExpandidoMovil(c.id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                </button>
+              </div>
             </div>
           </div>
 
-          <div class="actions actions-grid">
+          <div class="actions actions-grid" [class.movil-abierto]="estaExpandidoMovil(c.id)">
             <button
               type="button"
               class="btn-bw-solid"
-              [disabled]="(c.saldoActual ?? 0) <= 0"
-              (click)="abrirAbono(c)"
+              (click)="abrirFiado(c)"
             >
-              <i class="bi bi-cash-coin me-1"></i>Registrar abono
+              <i class="bi bi-plus-circle me-1"></i>Registrar fiado
+            </button>
+            <button
+              type="button"
+              class="btn-bw-outline"
+              (click)="abrirPago(c)"
+            >
+              <i class="bi bi-cash-coin me-1"></i>Registrar pago
             </button>
             <button
               type="button"
@@ -113,16 +132,28 @@
                       <div>
                         <span class="tag" [class.abono]="obtenerTipoMov(m) === 'ABONO'">
                           <i class="bi me-1" [ngClass]="obtenerTipoMov(m) === 'ABONO' ? 'bi-arrow-down-left-circle' : 'bi-cart-plus'"></i>
-                          {{ obtenerTipoMov(m) || 'MOV' }}
+                          {{ obtenerEtiquetaTipoMov(m) }}
                         </span>
                         <span class="mov-nota">{{ obtenerNotaMov(m) }}</span>
                         <div class="meta">
                           <i class="bi bi-calendar3 me-1"></i>{{ m.fechaMovimiento | date:'dd/MM/yyyy, h:mm a' }}
                         </div>
                       </div>
-                      <strong class="mov-monto" [class.es-abono]="obtenerTipoMov(m) === 'ABONO'">
-                        {{ obtenerTipoMov(m) === 'ABONO' ? '-' : '+' }}S/ {{ m.monto | number:'1.2-2' }}
-                      </strong>
+                      <div class="d-flex align-items-center gap-2">
+                        <strong class="mov-monto" [class.es-abono]="obtenerTipoMov(m) === 'ABONO'">
+                          {{ obtenerTipoMov(m) === 'ABONO' ? '-' : '+' }}S/ {{ m.monto | number:'1.2-2' }}
+                        </strong>
+                        <button
+                          type="button"
+                          class="btn-delete-bw"
+                          title="Eliminar este registro"
+                          aria-label="Eliminar registro"
+                          [disabled]="guardando()"
+                          (click)="pedirConfirmarEliminarMovimiento(c, m)"
+                        >
+                          <i class="bi bi-trash3"></i>
+                        </button>
+                      </div>
                     </div>
 
                     @if (m.items && m.items.length > 0) {
@@ -152,7 +183,185 @@
     </div>
   }
 
-  <!-- Modal para nuevo cliente de fiado -->
+  @if (clienteParaFiado(); as fdo) {
+    <div class="backdrop" (click)="filaActivaIndex.set(null)">
+      <div class="sheet modal-center" (click)="$event.stopPropagation()">
+        <div class="sheet-top">
+          <div>
+            <h3><i class="bi bi-plus-circle me-1"></i>Registrar fiado — {{ fdo.nombre }}</h3>
+            <p class="meta">
+              Deuda actual: <strong class="saldo-badge">S/ {{ (fdo.saldoActual ?? 0) | number:'1.2-2' }}</strong>
+            </p>
+          </div>
+          <button type="button" class="btn-close-x" (click)="cerrarFiado()" aria-label="Cerrar">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="popup-error">
+            <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
+            <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+        }
+
+        <div class="productos-fiado-header">
+          <span class="productos-fiado-titulo">
+            Productos fiados ({{ filasFiado().length }})
+          </span>
+          <button type="button" class="btn-agregar-verde" (click)="agregarFilaFiado()">
+            <i class="bi bi-plus-lg me-1"></i>Agregar producto
+          </button>
+        </div>
+
+        <div class="productos-fiado-lista">
+          @for (fila of filasFiado(); track fila.uid; let idx = $index) {
+            <div class="producto-fiado-box">
+              <div class="producto-fiado-box-top">
+                <div class="producto-fiado-num">
+                  Producto #{{ idx + 1 }}
+                </div>
+                @if (filasFiado().length > 1) {
+                  <button
+                    type="button"
+                    class="btn-delete-item"
+                    title="Quitar producto"
+                    aria-label="Quitar producto"
+                    (click)="quitarFilaFiado(idx)"
+                  >
+                    <i class="bi bi-trash3"></i>
+                  </button>
+                }
+              </div>
+
+              <div class="buscador-prod-wrap">
+                <input
+                  type="text"
+                  class="input-con-limpiar"
+                  placeholder="Buscar nombre de producto..."
+                  [ngModel]="fila.texto"
+                  (focus)="filaActivaIndex.set(idx)"
+                  (ngModelChange)="onEscribirFilaFiado(idx, $event)"
+                />
+
+                @if (fila.texto.trim().length > 0 || fila.productoElegido) {
+                  <button
+                    type="button"
+                    class="btn-limpiar-prod"
+                    title="Limpiar producto"
+                    aria-label="Limpiar producto"
+                    (click)="limpiarFilaFiado(idx)"
+                  >
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                } @else {
+                  <span class="icono-buscar-input" aria-hidden="true">
+                    <i class="bi bi-search"></i>
+                  </span>
+                }
+
+                @if (filaActivaIndex() === idx && sugerenciasParaFila(idx).length > 0) {
+                  <div class="sugerencias-lista">
+                    @for (sug of sugerenciasParaFila(idx); track sug.id) {
+                      <button
+                        type="button"
+                        class="sugerencia-fila"
+                        (click)="seleccionarProductoFila(idx, sug)"
+                      >
+                        <span class="sugerencia-nombre">{{ sug.nombre }}</span>
+                        <span class="sugerencia-precio">S/ {{ sug.precioVentaActual | number:'1.2-2' }}</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+
+              <div class="fila-valores-grid mt-2">
+                <div>
+                  <div class="section-label">Cantidad</div>
+                  <input
+                    type="number"
+                    step="1"
+                    min="1"
+                    placeholder="1"
+                    [ngModel]="fila.cantidad"
+                    (ngModelChange)="onCambiarCantidadFila(idx, $event)"
+                  />
+                </div>
+                <div>
+                  <div class="section-label">Precio (S/)</div>
+                  <input
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="0.00"
+                    [ngModel]="fila.precioTexto"
+                    (ngModelChange)="onCambiarPrecioFila(idx, $event)"
+                    (blur)="onBlurPrecioFila(idx)"
+                  />
+                </div>
+                <div>
+                  <div class="section-label">Subtotal (S/)</div>
+                  <input
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="0.00"
+                    [ngModel]="fila.subtotalTexto"
+                    (ngModelChange)="onCambiarSubtotalFila(idx, $event)"
+                    (blur)="onBlurSubtotalFila(idx)"
+                  />
+                </div>
+              </div>
+
+              @if (fila.texto.trim().length > 0 || fila.precioUnitario > 0 || fila.subtotal > 0) {
+                <div class="producto-fiado-resumen">
+                  <span>S/ {{ fila.precioUnitario | number:'1.2-2' }} × {{ fila.cantidad }}</span>
+                  <strong>Subtotal: S/ {{ fila.subtotal | number:'1.2-2' }}</strong>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        @if (totalAcumuladoFilasFiado() > 0) {
+          <div class="suma-productos-banner">
+            <span><i class="bi bi-calculator me-1"></i>Monto sumado ({{ filasFiado().length }} {{ filasFiado().length === 1 ? 'producto' : 'productos' }}):</span>
+            <strong>S/ {{ totalAcumuladoFilasFiado() | number:'1.2-2' }}</strong>
+          </div>
+        }
+
+        <div class="section-label"><i class="bi bi-cash-coin me-1"></i>Monto total final a fiar (S/) *</div>
+        <input
+          type="text"
+          inputmode="decimal"
+          placeholder="Ej. 8.00 (puedes ajustar el monto libremente)"
+          [(ngModel)]="montoFiado"
+          (ngModelChange)="errorMsg.set('')"
+        />
+
+        <div class="section-label"><i class="bi bi-pencil me-1"></i>Nota adicional (opcional)</div>
+        <input
+          type="text"
+          placeholder="Ej. Lo paga mañana, helada..."
+          [(ngModel)]="notaExtraFiado"
+        />
+
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarFiado()">Cancelar</button>
+          <button
+            type="button"
+            class="btn-bw-solid flex1"
+            [disabled]="guardando()"
+            (click)="confirmarFiado()"
+          >
+            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar fiado' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   @if (mostrarFormulario()) {
     <div class="backdrop">
       <div class="sheet modal-center">
@@ -220,7 +429,6 @@
     </div>
   }
 
-  <!-- Modal para editar datos del cliente -->
   @if (clienteEditando(); as edit) {
     <div class="backdrop">
       <div class="sheet modal-center">
@@ -288,7 +496,6 @@
     </div>
   }
 
-  <!-- Modal de confirmación para eliminar cliente -->
   @if (clienteAEliminar(); as del) {
     <div class="backdrop">
       <div class="sheet modal-center modal-confirm">
@@ -316,18 +523,70 @@
     </div>
   }
 
-  <!-- Modal para registrar abono -->
+  @if (movimientoAEliminar(); as movDel) {
+    <div class="backdrop" (click)="cerrarConfirmarEliminarMovimiento()">
+      <div class="sheet modal-center modal-confirm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <div class="confirm-icon-rojo">
+          <i class="bi bi-trash3"></i>
+        </div>
+        <h3>¿Eliminar este registro?</h3>
+        <p class="meta">
+          ¿Estás seguro de eliminar <strong>{{ obtenerNotaMov(movDel.mov) }}</strong> por
+          <strong>S/ {{ movDel.mov.monto | number:'1.2-2' }}</strong> de <strong>{{ movDel.cliente.nombre }}</strong>?
+          El saldo del cliente se ajustará automáticamente.
+        </p>
+        <div class="actions modal-actions">
+          <button
+            type="button"
+            class="btn-bw-outline flex1"
+            [disabled]="guardando()"
+            (click)="cerrarConfirmarEliminarMovimiento()"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn-eliminar-rojo flex1"
+            [disabled]="guardando()"
+            (click)="confirmarEliminarMovimiento()"
+          >
+            <i class="bi bi-trash3 me-1"></i>{{ guardando() ? 'Eliminando...' : 'Sí, eliminar' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (clienteSinDeudaAviso(); as cliSinDeuda) {
+    <div class="backdrop" (click)="cerrarAvisoSinDeuda()">
+      <div class="sheet modal-center modal-confirm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <div class="confirm-icon-verde">
+          <i class="bi bi-check-circle-fill"></i>
+        </div>
+        <h3>Cliente al día</h3>
+        <p class="meta">
+          <strong>{{ cliSinDeuda.nombre }}</strong> no tiene deuda registrada y está al día (<strong>S/ 0.00</strong>).
+        </p>
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-solid flex1" (click)="cerrarAvisoSinDeuda()">
+            Entendido
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   @if (clienteSeleccionado(); as sel) {
     <div class="backdrop">
       <div class="sheet modal-center">
         <div class="sheet-top">
           <div>
-            <h3><i class="bi bi-cash-coin me-1"></i>Abonar — {{ sel.nombre }}</h3>
+            <h3><i class="bi bi-cash-coin me-1"></i>Registrar pago — {{ sel.nombre }}</h3>
             <p class="meta">
               Saldo pendiente: <strong class="saldo-badge">S/ {{ (sel.saldoActual ?? 0) | number:'1.2-2' }}</strong>
             </p>
           </div>
-          <button type="button" class="btn-close-x" (click)="cerrarAbono()" aria-label="Cerrar">
+          <button type="button" class="btn-close-x" (click)="cerrarPago()" aria-label="Cerrar">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
@@ -346,34 +605,34 @@
           <button
             type="button"
             class="chip-monto"
-            [class.active]="montoAbono === 5"
-            (click)="montoAbono = 5; errorMsg.set('')"
+            [class.active]="montoPago === 5"
+            (click)="montoPago = 5; errorMsg.set('')"
           >
-            @if (montoAbono === 5) { <i class="bi bi-check-lg me-1"></i> } + S/ 5
+            @if (montoPago === 5) { <i class="bi bi-check-lg me-1"></i> } + S/ 5
           </button>
           <button
             type="button"
             class="chip-monto"
-            [class.active]="montoAbono === 10"
-            (click)="montoAbono = 10; errorMsg.set('')"
+            [class.active]="montoPago === 10"
+            (click)="montoPago = 10; errorMsg.set('')"
           >
-            @if (montoAbono === 10) { <i class="bi bi-check-lg me-1"></i> } + S/ 10
+            @if (montoPago === 10) { <i class="bi bi-check-lg me-1"></i> } + S/ 10
           </button>
           <button
             type="button"
             class="chip-monto"
-            [class.active]="montoAbono === 20"
-            (click)="montoAbono = 20; errorMsg.set('')"
+            [class.active]="montoPago === 20"
+            (click)="montoPago = 20; errorMsg.set('')"
           >
-            @if (montoAbono === 20) { <i class="bi bi-check-lg me-1"></i> } + S/ 20
+            @if (montoPago === 20) { <i class="bi bi-check-lg me-1"></i> } + S/ 20
           </button>
           <button
             type="button"
             class="chip-monto"
-            [class.active]="montoAbono === sel.saldoActual"
-            (click)="montoAbono = sel.saldoActual; errorMsg.set('')"
+            [class.active]="montoPago === sel.saldoActual"
+            (click)="montoPago = sel.saldoActual; errorMsg.set('')"
           >
-            @if (montoAbono === sel.saldoActual) { <i class="bi bi-check-lg me-1"></i> } Todo
+            @if (montoPago === sel.saldoActual) { <i class="bi bi-check-lg me-1"></i> } Todo
           </button>
         </div>
 
@@ -381,8 +640,8 @@
           type="number"
           step="0.10"
           min="0.10"
-          placeholder="Monto a abonar (S/)"
-          [(ngModel)]="montoAbono"
+          placeholder="Monto del pago (S/)"
+          [(ngModel)]="montoPago"
           (ngModelChange)="errorMsg.set('')"
         />
 
@@ -390,46 +649,120 @@
           <span><i class="bi bi-credit-card-2-front me-1"></i>MÉTODO DE PAGO</span>
         </div>
 
-        <div class="opciones-grid">
-          @for (op of opcionesNotaAbono; track op) {
+        <div class="opciones-grid opciones-grid-3">
+          @for (op of opcionesNotaPago; track op) {
             <button
               type="button"
               class="opcion-btn"
-              [class.selected]="notaAbono === op"
-              (click)="seleccionarNotaAbono(op)"
+              [class.selected]="notaPago === op"
+              (click)="seleccionarNotaPago(op)"
             >
-              <span class="check-box">{{ notaAbono === op ? '✓' : '' }}</span>
-              <i class="bi me-1" [ngClass]="obtenerIconoNotaAbono(op)"></i>
+              <span class="check-box">{{ notaPago === op ? '✓' : '' }}</span>
+              <i class="bi" [ngClass]="obtenerIconoNotaPago(op)"></i>
               <span>{{ op }}</span>
             </button>
           }
         </div>
 
+        @if (notaPago === 'Yape / Plin') {
+          <div class="qr-box-bw text-center mt-2">
+            <div class="d-flex align-items-center justify-content-center gap-2 mb-2">
+              <span class="badge-bw-pill">Yape</span>
+              <span class="badge-bw-pill">Plin</span>
+            </div>
+
+            <button
+              type="button"
+              class="qr-frame-bw qr-frame-clickable d-inline-flex align-items-center justify-content-center"
+              title="Toca para agrandar el QR"
+              (click)="abrirQrAmpliado()"
+            >
+              @if (obtenerRutaQrYapePlin(); as rutaQr) {
+                <img
+                  [src]="rutaQr"
+                  alt="QR Yape / Plin Bodega Kelly"
+                  class="qr-img-encajada"
+                  (error)="qrYapePlinError = true"
+                />
+              } @else {
+                <div
+                  class="d-flex flex-column align-items-center justify-content-center text-muted"
+                  style="width: 178px; height: 210px;"
+                >
+                  <i class="bi bi-qr-code-scan fs-1 text-dark mb-1"></i>
+                  <small class="fw-semibold">Sube tu QR en</small>
+                  <code class="small">public/pagos/qr-yape-plin.png</code>
+                </div>
+              }
+            </button>
+
+            <div class="mt-2">
+              <div class="small text-muted fw-semibold">Monto a transferir</div>
+              <div class="fw-bold fs-5 text-dark">S/ {{ obtenerMontoPagoReactivo() | number:'1.2-2' }}</div>
+              <small class="text-muted d-block">Bodega Kelly • Toca el QR para agrandar</small>
+            </div>
+          </div>
+        }
+
         @if (mostrarNotaPersonalizada) {
           <input
             type="text"
+            class="mt-2"
             placeholder="Escribe el método o detalle..."
             [(ngModel)]="notaPersonalizada"
           />
         }
 
         <div class="actions modal-actions">
-          <button type="button" class="btn-bw-outline flex1" (click)="cerrarAbono()">Cancelar</button>
+          <button type="button" class="btn-bw-outline flex1" (click)="cerrarPago()">Cancelar</button>
           <button
             type="button"
             class="btn-bw-solid flex1"
             [disabled]="guardando()"
-            (click)="confirmarAbono()"
+            (click)="confirmarPago()"
           >
-            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Confirmar abono' }}
+            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Confirmar pago' }}
           </button>
         </div>
       </div>
     </div>
   }
 
-  <!-- Modal pop-up de aviso general -->
-  @if (errorMsg() && !clienteSeleccionado() && !clienteEditando() && !clienteAEliminar() && !mostrarFormulario()) {
+  @if (qrAmpliado()) {
+    <div class="backdrop qr-zoom-backdrop" (click)="cerrarQrAmpliado()">
+      <div class="sheet modal-center qr-zoom-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <div class="sheet-top">
+          <div>
+            <h3><i class="bi bi-qr-code-scan me-1"></i>QR Yape / Plin</h3>
+            <p class="meta">
+              Monto a transferir: <strong class="saldo-badge">S/ {{ obtenerMontoPagoReactivo() | number:'1.2-2' }}</strong>
+            </p>
+          </div>
+          <button type="button" class="btn-close-x" (click)="cerrarQrAmpliado()" aria-label="Cerrar">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        @if (obtenerRutaQrYapePlin(); as rutaQrZoom) {
+          <div class="qr-zoom-frame">
+            <img
+              [src]="rutaQrZoom"
+              alt="QR Yape / Plin ampliado"
+              class="qr-img-ampliada"
+            />
+          </div>
+        }
+
+        <div class="actions modal-actions">
+          <button type="button" class="btn-bw-solid flex1" (click)="cerrarQrAmpliado()">
+            Cerrar QR
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (errorMsg() && !clienteSeleccionado() && !clienteParaFiado() && !clienteEditando() && !clienteAEliminar() && !movimientoAEliminar() && !clienteSinDeudaAviso() && !qrAmpliado() && !mostrarFormulario()) {
     <div class="backdrop" (click)="cerrarAvisoPopup()">
       <div class="sheet modal-center modal-confirm" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
         <div class="confirm-icon-rojo">
@@ -448,7 +781,6 @@
     </div>
   }
 
-  <!-- Pop-up flotante de confirmación -->
   @if (exitoMsg()) {
     <div class="toast-bw">
       <i class="bi bi-check-circle"></i>

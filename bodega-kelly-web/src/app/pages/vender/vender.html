@@ -1,5 +1,4 @@
 <div class="vender-page">
-  <!-- Botón interactivo del carrito -->
   <button
     type="button"
     class="btn-carrito-top"
@@ -11,7 +10,6 @@
     <span class="badge-top-total">S/ {{ totalVenta | number:'1.2-2' }}</span>
   </button>
 
-  <!-- Barra superior de búsqueda -->
   <div class="buscador-box">
     <div class="input-busqueda-wrap">
       <i class="bi bi-search icono-lupa"></i>
@@ -35,7 +33,6 @@
       </button>
     </div>
 
-    <!-- Búsquedas recientes -->
     <div *ngIf="mostrarRecientes && busquedasRecientes.length > 0" class="recientes-dropdown">
       <div class="recientes-header">
         <span><i class="bi bi-clock-history me-1"></i> Búsquedas recientes</span>
@@ -44,7 +41,7 @@
         </button>
       </div>
       <div class="recientes-chips">
-        <div *ngFor="let item of busquedasRecientes" class="recent-chip" (click)="aplicarBusquedaReciente(item)">
+        <div *ngFor="let item of busquedasRecientes; trackBy: trackByTexto" class="recent-chip" (click)="aplicarBusquedaReciente(item)">
           <span><i class="bi bi-search me-1"></i>{{ item }}</span>
           <button
             type="button"
@@ -59,7 +56,6 @@
     </div>
   </div>
 
-  <!-- 1. Categorías principales -->
   <div class="categorias-bar-wrap mb-2">
     <button
       type="button"
@@ -81,7 +77,7 @@
         <span>Todos</span>
       </button>
       <button
-        *ngFor="let cat of categoriasPrincipales"
+        *ngFor="let cat of categoriasPrincipales; trackBy: trackById"
         type="button"
         class="filtro-pill d-inline-flex align-items-center gap-1"
         [class.activo]="categoriaSeleccionadaId === cat.id && !subcategoriaSeleccionadaId && !marcaSeleccionada"
@@ -102,10 +98,9 @@
     </button>
   </div>
 
-  <!-- 2. Subcategorías con íconos -->
   <div *ngIf="subcategoriasActivas.length > 0" class="filtros-scroll subcategorias-scroll mb-3">
     <button
-      *ngFor="let sub of subcategoriasActivas"
+      *ngFor="let sub of subcategoriasActivas; trackBy: trackById"
       type="button"
       class="sub-pill d-inline-flex align-items-center gap-1"
       [class.activo]="subcategoriaSeleccionadaId === sub.id"
@@ -116,10 +111,9 @@
     </button>
   </div>
 
-  <!-- 3. Marcas destacadas con ícono -->
   <div *ngIf="marcasDeSubcategoria.length > 0" class="marcas-scroll mb-3">
     <button
-      *ngFor="let marca of marcasDeSubcategoria"
+      *ngFor="let marca of marcasDeSubcategoria; trackBy: trackByMarca"
       type="button"
       class="marca-card d-inline-flex align-items-center gap-1"
       [class.activa]="marcaSeleccionada === marca.filtro"
@@ -132,7 +126,6 @@
     </button>
   </div>
 
-  <!-- Indicador de filtro activo -->
   <div *ngIf="busqueda || categoriaSeleccionadaId || subcategoriaSeleccionadaId || marcaSeleccionada" class="filtro-activo-barra mb-3">
     <small class="text-muted fw-semibold">
       <i class="bi bi-funnel me-1"></i>
@@ -143,7 +136,6 @@
     </button>
   </div>
 
-  <!-- Catálogo de productos -->
   <div *ngIf="productosFiltrados.length === 0" class="vacio-catalogo-bw">
     <i class="bi bi-search fs-3 d-block mb-2"></i>
     No se encontraron productos con ese filtro.
@@ -151,7 +143,7 @@
 
   <div class="catalogo-grid">
     <div
-      *ngFor="let prod of productosFiltrados"
+      *ngFor="let prod of productosFiltrados; trackBy: trackById"
       class="prod-card"
       [class.sin-stock-card]="(prod.stockActual ?? 0) <= 0"
     >
@@ -207,7 +199,6 @@
     </div>
   </div>
 
-  <!-- Pop-up del carrito y registro de venta / fiado -->
   <div *ngIf="carritoAbierto" class="carrito-drawer-backdrop">
     <div class="carrito-drawer-card">
       <div class="carrito-header">
@@ -231,7 +222,7 @@
       </div>
 
       <div *ngIf="carrito.length > 0" class="carrito-items">
-        <div *ngFor="let item of carrito" class="carrito-item">
+        <div *ngFor="let item of carrito; trackBy: trackByItemProductoId" class="carrito-item">
           <div class="carrito-item-info">
             <div class="fw-bold small">{{ item.producto.nombre }}</div>
             <small class="text-muted">S/ {{ item.precioUnitario | number:'1.2-2' }} c/u</small>
@@ -262,7 +253,6 @@
       </div>
 
       <ng-container *ngIf="carrito.length > 0">
-        <!-- 1. Tipo de venta -->
         <div class="bloque-cobro mt-3">
           <div class="bloque-titulo"><i class="bi bi-tag me-1"></i>TIPO DE VENTA</div>
           <div class="tipo-pago-row">
@@ -285,7 +275,6 @@
           </div>
         </div>
 
-        <!-- 2. Método de pago (solo si es Contado) -->
         <div *ngIf="tipoPago === 'CONTADO'" class="bloque-cobro mt-2">
           <div class="bloque-titulo"><i class="bi bi-wallet2 me-1"></i>MÉTODO DE PAGO</div>
           <div class="metodo-pago-row">
@@ -293,7 +282,7 @@
               type="button"
               class="metodo-btn"
               [class.activo-efectivo]="metodoPago === 'EFECTIVO'"
-              (click)="metodoPago = 'EFECTIVO'; cdr.detectChanges()"
+              (click)="metodoPago = 'EFECTIVO'; qrAmpliado = false; cdr.detectChanges()"
             >
               <i class="bi bi-cash-coin me-1"></i> Efectivo
             </button>
@@ -346,7 +335,12 @@
               <span class="badge-bw-pill">Plin</span>
             </div>
 
-            <div class="qr-frame-bw d-inline-flex align-items-center justify-content-center">
+            <button
+              type="button"
+              class="qr-frame-bw qr-frame-clickable d-inline-flex align-items-center justify-content-center"
+              title="Toca para agrandar el QR"
+              (click)="abrirQrAmpliado()"
+            >
               <ng-container *ngIf="obtenerRutaQrYapePlin() as rutaQr; else qrPlaceholder">
                 <img
                   [src]="rutaQr"
@@ -365,17 +359,16 @@
                   <code class="small">public/pagos/qr-yape-plin.png</code>
                 </div>
               </ng-template>
-            </div>
+            </button>
 
             <div class="mt-2">
               <div class="small text-muted fw-semibold">Monto a transferir</div>
               <div class="fw-bold fs-5 text-dark">S/ {{ totalVenta | number:'1.2-2' }}</div>
-              <small class="text-muted d-block">Bodega Kelly • Confirma el yapeo antes de cobrar</small>
+              <small class="text-muted d-block">Bodega Kelly • Toca el QR para agrandar</small>
             </div>
           </div>
         </div>
 
-        <!-- 2. Vecino (solo si es Fiado) + formulario desplegable inline -->
         <div *ngIf="tipoPago === 'FIADO'" class="bloque-cobro mt-2">
           <div class="d-flex align-items-center justify-content-between mb-1">
             <label class="bloque-titulo mb-0"><i class="bi bi-person-check me-1"></i>VECINO QUE FÍA</label>
@@ -391,7 +384,7 @@
 
           <select class="form-select form-select-sm inv-select-sm" [(ngModel)]="clienteSeleccionadoId">
             <option [ngValue]="null">-- Elige un cliente de fiado --</option>
-            <option *ngFor="let c of clientes" [ngValue]="c.id">
+            <option *ngFor="let c of clientes; trackBy: trackById" [ngValue]="c.id">
               {{ c.nombre }} (Saldo: S/ {{ (c.saldoActual ?? 0) | number:'1.2-2' }})
             </option>
           </select>
@@ -466,7 +459,36 @@
     </div>
   </div>
 
-  <!-- Pop-up corto centrado en medio de la pantalla -->
+  <div *ngIf="qrAmpliado" class="qr-zoom-backdrop" (click)="cerrarQrAmpliado()">
+    <div class="qr-zoom-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="qr-zoom-top">
+        <div>
+          <h3 class="qr-zoom-titulo"><i class="bi bi-qr-code-scan me-1"></i>QR Yape / Plin</h3>
+          <div class="qr-zoom-sub">
+            Monto a transferir: <strong>S/ {{ totalVenta | number:'1.2-2' }}</strong>
+          </div>
+        </div>
+        <button type="button" class="btn-close-bw" aria-label="Cerrar" (click)="cerrarQrAmpliado()">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <ng-container *ngIf="obtenerRutaQrYapePlin() as rutaQrZoom">
+        <div class="qr-zoom-frame">
+          <img
+            [src]="rutaQrZoom"
+            alt="QR Yape / Plin ampliado"
+            class="qr-img-ampliada"
+          />
+        </div>
+      </ng-container>
+
+      <button type="button" class="btn-confirmar-bw w-100 py-2 mt-3" (click)="cerrarQrAmpliado()">
+        Cerrar QR
+      </button>
+    </div>
+  </div>
+
   <div *ngIf="popupExito" class="popup-exito-backdrop">
     <div class="popup-exito-card">
       <div class="popup-exito-icon"><i class="bi bi-check-lg"></i></div>
@@ -475,7 +497,6 @@
     </div>
   </div>
 
-  <!-- Pop-up modal de aviso/error -->
   <div *ngIf="popupError" class="popup-error-backdrop">
     <div class="popup-error-card">
       <div class="popup-error-icon"><i class="bi bi-exclamation-lg"></i></div>

@@ -41,6 +41,7 @@ export class Vender implements OnInit, OnDestroy {
   marcaSeleccionada: string | null = null;
 
   carritoAbierto: boolean = false;
+  qrAmpliado: boolean = false;
   tipoPago: string = 'CONTADO';
   metodoPago: string = 'EFECTIVO';
   clienteSeleccionadoId: number | null = null;
@@ -97,6 +98,7 @@ export class Vender implements OnInit, OnDestroy {
           !this.guardando &&
           !this.guardandoClienteFiado &&
           !this.carritoAbierto &&
+          !this.qrAmpliado &&
           !this.mostrarFormNuevoClienteFiado
         ) {
           this.cargarDatos();
@@ -113,6 +115,22 @@ export class Vender implements OnInit, OnDestroy {
     this.sincronizarCarrito();
   }
 
+  trackById(_index: number, item: any): any {
+    return item?.id ?? _index;
+  }
+
+  trackByTexto(_index: number, item: string): string {
+    return item;
+  }
+
+  trackByMarca(_index: number, item: any): string {
+    return item?.filtro ?? String(_index);
+  }
+
+  trackByItemProductoId(_index: number, item: any): any {
+    return item?.producto?.id ?? _index;
+  }
+
   abrirCarrito(): void {
     this.carritoAbierto = true;
     this.reintentarQrYapePlin();
@@ -121,9 +139,21 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   cerrarCarrito(): void {
+    this.qrAmpliado = false;
     this.carritoAbierto = false;
     this.desbloquearScrollFondo();
     this.cargarDatos();
+    this.cdr.detectChanges();
+  }
+
+  abrirQrAmpliado(): void {
+    if (!this.obtenerRutaQrYapePlin()) return;
+    this.qrAmpliado = true;
+    this.cdr.detectChanges();
+  }
+
+  cerrarQrAmpliado(): void {
+    this.qrAmpliado = false;
     this.cdr.detectChanges();
   }
 

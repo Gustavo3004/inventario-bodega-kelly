@@ -9,6 +9,7 @@ interface AccesoInicio {
   ruta: string;
   icono: string;
   soloAdmin?: boolean;
+  principal?: boolean;
 }
 
 @Component({
@@ -23,41 +24,45 @@ export class Inicio {
 
   private readonly todosLosAccesos: AccesoInicio[] = [
     {
+      titulo: 'Compras mayoristas',
+      descripcion: 'Gasto, boletas, ganancia y pérdida',
+      ruta: '/comprasmayoristas',
+      icono: 'bi-truck',
+      soloAdmin: true,
+      principal: true
+    },
+    {
       titulo: 'Fiados',
-      descripcion: 'Registro, saldos y personas fiadas',
+      descripcion: 'Personas fiadas, deudas y pagos',
       ruta: '/fiados',
-      icono: 'bi-journal-bookmark'
-    },
-    {
-      titulo: 'Inventario',
-      descripcion: 'Productos, precios y stock',
-      ruta: '/inventario',
-      icono: 'bi-box-seam'
-    },
-    {
-      titulo: 'Vender productos',
-      descripcion: 'Cobros en efectivo, Yape o fiado',
-      ruta: '/vender',
-      icono: 'bi-cart-check'
+      icono: 'bi-journal-bookmark',
+      principal: true
     },
     {
       titulo: 'Ganancias y resumen diario',
-      descripcion: 'Utilidad neta y movimiento del día',
+      descripcion: 'Gasto, cobros y movimiento del día',
       ruta: '/resumen',
-      icono: 'bi-graph-up-arrow'
+      icono: 'bi-graph-up-arrow',
+      principal: true
+    },
+    {
+      titulo: 'Inventario',
+      descripcion: 'Referencia de productos y precios',
+      ruta: '/inventario',
+      icono: 'bi-box-seam',
+      principal: true
+    },
+    {
+      titulo: 'Vender productos',
+      descripcion: 'Cobro rápido en efectivo, Yape o fiado',
+      ruta: '/vender',
+      icono: 'bi-cart-check'
     },
     {
       titulo: 'Trazabilidad',
       descripcion: 'Usuario y rol por venta y fiado',
       ruta: '/trazabilidad',
       icono: 'bi-shield-check',
-      soloAdmin: true
-    },
-    {
-      titulo: 'Compras mayoristas',
-      descripcion: 'Precios, paquetes y recibos',
-      ruta: '/comprasmayoristas',
-      icono: 'bi-truck',
       soloAdmin: true
     },
     {
