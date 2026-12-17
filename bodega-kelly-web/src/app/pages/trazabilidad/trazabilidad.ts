@@ -62,9 +62,7 @@ export class Trazabilidad implements OnInit, OnDestroy {
   private tiempoReal = inject(TiempoRealService);
   private readonly baseUrl = this.resolverTrazabilidadUrl();
   private readonly comprasUrl = this.resolverComprasUrl();
-  private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private sseSub?: Subscription;
-  private readonly onComprasActualizadas = () => this.cargarComprasProveedores();
 
   fechaSeleccionada = this.obtenerFechaHoyLima();
   cargando = signal<boolean>(false);
@@ -73,17 +71,50 @@ export class Trazabilidad implements OnInit, OnDestroy {
   movimientosFiado = signal<MovimientoFiadoTrazabilidad[]>([]);
   private todasComprasProveedores = signal<CompraProveedorTrazabilidad[]>([]);
 
+  private fecha = signal(this.fechaSeleccionada);
+  vista = signal<'fiados' | 'compras' | 'ventas'>('fiados');
+  persona = signal('');
+
   comprasProveedores = computed(() => {
-    const fechaFiltro = (this.fechaSeleccionada || '').trim();
-    const lista = this.todasComprasProveedores();
-    if (!fechaFiltro) return lista;
-    return lista.filter((c) => this.normalizarFecha(c.fecha) === fechaFiltro);
+    const dia = this.fecha();
+    return this.todasComprasProveedores().filter((c) => this.normalizarFecha(c.fecha) === dia);
   });
 
+  // Quiénes registraron algo ese día, para filtrar por persona.
+  personas = computed(() => [...new Set([...this.movimientosFiado(), ...this.ventas()].map((r) => r.registradoPor))].sort());
+  movimientosVisibles = computed(() => this.movimientosFiado().filter((m) => !this.persona() || m.registradoPor === this.persona()));
+  ventasVisibles = computed(() => this.ventas().filter((v) => !this.persona() || v.registradoPor === this.persona()));
+
+  get esHoy(): boolean {
+    return this.fechaSeleccionada >= this.obtenerFechaHoyLima();
+  }
+
+  get textoFecha(): string {
+    const hoy = this.obtenerFechaHoyLima();
+    if (this.fechaSeleccionada === hoy) return 'Hoy';
+    if (this.fechaSeleccionada === this.sumarDias(hoy, -1)) return 'Ayer';
+    return new Intl.DateTimeFormat('es-PE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+      .format(new Date(`${this.fechaSeleccionada}T00:00:00Z`));
+  }
+
+  cambiarDia(paso: number): void {
+    this.elegirFecha(this.sumarDias(this.fechaSeleccionada, paso));
+  }
+
+  elegirFecha(valor: string): void {
+    this.fechaSeleccionada = valor || this.obtenerFechaHoyLima();
+    this.fecha.set(this.fechaSeleccionada);
+    this.persona.set('');
+    this.cargarTrazabilidad();
+  }
+
+  private sumarDias(fecha: string, dias: number): string {
+    const d = new Date(`${fecha}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+  }
+
   ngOnInit(): void {
-    this.cargarComprasProveedores();
-    window.addEventListener('bk:compras-mayoristas-actualizadas', this.onComprasActualizadas);
-    window.addEventListener('storage', this.onComprasActualizadas);
     this.cargarTrazabilidad();
 
     this.sseSub = merge(
@@ -98,23 +129,10 @@ export class Trazabilidad implements OnInit, OnDestroy {
           this.cargarTrazabilidadSilenciosa();
         }
       });
-
-    this.refreshTimer = setInterval(() => {
-      if (!this.cargando()) {
-        this.cargarComprasProveedores();
-        this.cargarTrazabilidadSilenciosa();
-      }
-    }, 15000);
   }
 
   ngOnDestroy(): void {
     this.sseSub?.unsubscribe();
-    window.removeEventListener('bk:compras-mayoristas-actualizadas', this.onComprasActualizadas);
-    window.removeEventListener('storage', this.onComprasActualizadas);
-    if (this.refreshTimer) {
-      clearInterval(this.refreshTimer);
-      this.refreshTimer = null;
-    }
   }
 
   trackById(_index: number, item: { id?: number }): number | string {

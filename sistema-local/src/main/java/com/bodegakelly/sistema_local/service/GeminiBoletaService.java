@@ -126,7 +126,10 @@ public class GeminiBoletaService {
 
         String rawResponse;
         try {
-            RestClient client = RestClient.create();
+            var fabrica = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+            fabrica.setConnectTimeout(java.time.Duration.ofSeconds(10));
+            fabrica.setReadTimeout(java.time.Duration.ofSeconds(60));
+            RestClient client = RestClient.builder().requestFactory(fabrica).build();
             rawResponse = client.post()
                     .uri(url)
                     .header("x-goog-api-key", apiKey.trim())
@@ -142,6 +145,9 @@ public class GeminiBoletaService {
                             ? "La IA alcanzó su límite de uso. Espera un momento e inténtalo otra vez."
                             : "La IA no pudo leer la boleta (error " + codigo + "). Inténtalo otra vez.", e
             );
+        } catch (org.springframework.web.client.RestClientException e) {
+            log.warn("No se pudo conectar con Gemini: {}", e.getMessage());
+            throw new IllegalStateException("La IA no respondió. Revisa el internet e inténtalo otra vez.", e);
         }
 
         BoletaLecturaDTO resultado = parsearRespuestaGemini(rawResponse);

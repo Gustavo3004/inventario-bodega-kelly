@@ -1,157 +1,52 @@
-<div class="resumen-page">
-  <div class="resumen-header">
-    <div>
-      <span class="resumen-kicker">
-        <i class="bi bi-shop me-1 ico-panel"></i>Bodega Kelly · Panel diario
-      </span>
-      <h4 class="resumen-titulo mb-0">
-        <i class="bi bi-bar-chart-line me-1 ico-panel"></i>Resumen de Hoy
-      </h4>
-    </div>
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      <button
-        *ngIf="productosStockBajo.length > 0"
-        type="button"
-        class="btn-por-pedir-bw"
-        (click)="mostrarPopupProveedor = true; cdr?.detectChanges()"
-      >
-        <i class="bi bi-exclamation-circle me-1 ico-alerta-roja"></i>
-        Por pedir ({{ productosStockBajo.length }})
-      </button>
-      <button type="button" class="btn-actualizar" (click)="cargarDatos()" [disabled]="actualizando">
-        <i class="bi bi-arrow-clockwise ico-actualizar" [class.girando]="actualizando"></i>
-        <span>{{ actualizando ? 'Actualizando...' : 'Actualizar' }}</span>
-      </button>
-    </div>
-  </div>
+<div class="rs">
+  <header class="rs-cabecera">
+    <h2><i class="bi bi-bar-chart-line me-2"></i>Resumen</h2>
+    <button type="button" class="rs-actualizar" aria-label="Actualizar" (click)="cargarDatos()">
+      <i class="bi bi-arrow-clockwise"></i>
+    </button>
+  </header>
 
-  <div class="kpi-grid">
-    <div class="kpi-card kpi-ganancia">
-      <div class="kpi-top">
-        <span class="kpi-label"><i class="bi bi-piggy-bank me-1 ico-dinero-verde"></i>Ganancia Neta</span>
-        <span class="kpi-icon kpi-icon-dinero"><i class="bi bi-graph-up-arrow"></i></span>
-      </div>
-      <div class="kpi-valor kpi-valor-ganancia">S/ {{ (resumen.gananciaNetaHoy ?? 0) | number:'1.2-2' }}</div>
-      <span class="kpi-ayuda"><i class="bi bi-stars me-1 ico-dinero-verde"></i>Utilidad limpia del día</span>
-    </div>
+  @if (error()) {
+    <p class="rs-error">No se pudo cargar todo. Revisa la conexión y toca actualizar.</p>
+  }
 
-    <div class="kpi-card kpi-ventas">
-      <div class="kpi-top">
-        <span class="kpi-label"><i class="bi bi-bag-check me-1 ico-dinero-verde"></i>Total Vendido</span>
-        <span class="kpi-icon kpi-icon-dinero"><i class="bi bi-cash-stack"></i></span>
-      </div>
-      <div class="kpi-valor">S/ {{ (resumen.ventasHoy ?? 0) | number:'1.2-2' }}</div>
-      <span class="kpi-ayuda"><i class="bi bi-clock me-1 ico-ayuda-gris"></i>Ingresos registrados hoy</span>
-    </div>
+  <a class="rs-deuda" routerLink="/fiados">
+    <span>Te deben en total</span>
+    <strong>{{ porCobrar() === null ? '—' : 'S/ ' + (porCobrar() | number:'1.2-2') }}</strong>
+    <small>Ver clientes <i class="bi bi-chevron-right"></i></small>
+  </a>
 
-    <div class="kpi-card kpi-fiados">
-      <div class="kpi-top">
-        <span class="kpi-label"><i class="bi bi-person-lines-fill me-1 ico-cliente"></i>Fiados por Cobrar</span>
-        <span class="kpi-icon kpi-icon-dinero"><i class="bi bi-journal-bookmark"></i></span>
-      </div>
-      <div class="kpi-valor">S/ {{ (resumen.totalFiadosPorCobrar ?? 0) | number:'1.2-2' }}</div>
-      <span class="kpi-ayuda"><i class="bi bi-people me-1 ico-cliente"></i>Saldo pendiente de vecinos</span>
+  <div class="rs-par">
+    <div class="rs-caja">
+      <span>Fiado hoy</span>
+      <strong>{{ movimientos() === null ? '—' : 'S/ ' + (fiadoHoy() | number:'1.2-2') }}</strong>
     </div>
-
-    <div
-      class="kpi-card kpi-stock"
-      style="cursor: pointer;"
-      (click)="mostrarPopupProveedor = true; cdr?.detectChanges()"
-      title="Ver lista por pedir al proveedor"
-    >
-      <div class="kpi-top">
-        <span class="kpi-label"><i class="bi bi-exclamation-diamond me-1 ico-stock-amarillo"></i>Stock Bajo</span>
-        <span class="kpi-icon kpi-icon-stock"><i class="bi bi-box-seam"></i></span>
-      </div>
-      <div class="kpi-valor">{{ resumen.cantidadProductosStockBajo ?? 0 }} prod.</div>
-      <span class="kpi-ayuda"><i class="bi bi-window-plus me-1 ico-stock-amarillo"></i>Toca para ver lista</span>
+    <div class="rs-caja cobrado">
+      <span>Cobrado hoy</span>
+      <strong>{{ movimientos() === null ? '—' : 'S/ ' + (cobradoHoy() | number:'1.2-2') }}</strong>
     </div>
   </div>
 
-  <section class="ventas-panel">
-    <div class="seccion-head">
-      <h5 class="seccion-titulo mb-0">
-        <i class="bi bi-receipt-cutoff me-1 ico-panel"></i>Últimas ventas de hoy
-      </h5>
-      <span class="seccion-contador">
-        <i class="bi bi-list-check me-1 ico-ayuda-gris"></i>{{ ventasHoy.length }} venta(s)
-      </span>
-    </div>
+  @if (esAdmin) {
+    <a class="rs-caja rs-compras" routerLink="/comprasmayoristas">
+      <span>Compras de este mes</span>
+      <strong>{{ compras() === null ? '—' : 'S/ ' + (comprasDelMes().total | number:'1.2-2') }}</strong>
+      @if (compras() !== null) {
+        <small>{{ comprasDelMes().cantidad }} {{ comprasDelMes().cantidad === 1 ? 'compra' : 'compras' }} a proveedores</small>
+      }
+    </a>
+  }
 
-    <div *ngIf="ventasHoy.length === 0" class="vacio-card">
-      <i class="bi bi-receipt ico-ayuda-gris"></i>
-      <p class="mb-0">Aún no se registran ventas el día de hoy.</p>
-    </div>
-
-    <div *ngIf="ventasHoy.length > 0" class="ventas-lista">
-      <div *ngFor="let v of ventasHoy; trackBy: trackByVentaId" class="venta-fila">
-        <div class="venta-izq">
-          <div class="venta-top-line">
-            <span class="venta-id"><i class="bi bi-hash ico-panel"></i>{{ v.id }}</span>
-            <span
-              class="pago-pill"
-              [ngClass]="{
-                'pago-efectivo': v.metodoPago === 'EFECTIVO',
-                'pago-yape': v.metodoPago === 'YAPE_PLIN' || v.metodoPago === 'YAPE',
-                'pago-fiado': v.metodoPago === 'FIADO'
-              }"
-            >
-              <i class="bi me-1" [ngClass]="obtenerIconoMetodo(v.metodoPago)"></i>
-              {{ formatearMetodo(v.metodoPago) }}
-            </span>
-          </div>
-          <div class="venta-cliente" *ngIf="v.clienteFiado">
-            <i class="bi bi-person-fill me-1 ico-cliente"></i>
-            {{ v.clienteFiado?.nombre || v.clienteFiado?.nombreCompleto }}
-          </div>
-        </div>
-
-        <div class="venta-der">
-          <div class="venta-monto">S/ {{ (v.totalVenta ?? 0) | number:'1.2-2' }}</div>
-          <div class="venta-ganancia">
-            <i class="bi bi-graph-up-arrow me-1 ico-dinero-verde"></i>+S/ {{ (v.gananciaNeta ?? 0) | number:'1.2-2' }} gan.
-          </div>
-        </div>
+  <h3 class="rs-titulo">Fiados y pagos de hoy</h3>
+  @for (m of movimientos(); track m.id) {
+    <div class="rs-mov">
+      <div>
+        <strong>{{ m.cliente }}</strong>
+        <small>{{ m.fecha | date:'h:mm a' }} · {{ m.nota || (m.tipo === 'ABONO' ? 'Pago' : 'Fiado') }}</small>
       </div>
+      <span [class.pago]="m.tipo === 'ABONO'">{{ m.tipo === 'ABONO' ? 'Pagó' : 'Fió' }} S/ {{ m.monto | number:'1.2-2' }}</span>
     </div>
-  </section>
-
-  <div
-    *ngIf="mostrarPopupProveedor"
-    class="proveedor-popup-backdrop"
-  >
-    <div class="proveedor-popup-card">
-      <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom border-dark">
-        <div class="d-flex align-items-center gap-2">
-          <i class="bi bi-exclamation-circle fs-5 ico-alerta-roja"></i>
-          <h6 class="fw-bold mb-0 text-dark">Por pedir al proveedor ({{ productosStockBajo.length }})</h6>
-        </div>
-        <button
-          type="button"
-          class="btn-close-popup-x"
-          aria-label="Cerrar"
-          (click)="mostrarPopupProveedor = false; cdr?.detectChanges()"
-        >
-          <i class="bi bi-x-lg"></i>
-        </button>
-      </div>
-
-      <div *ngIf="productosStockBajo.length === 0" class="text-center text-muted py-4 small">
-        <i class="bi bi-check-circle fs-2 d-block mb-2 ico-dinero-verde"></i>
-        No hay productos con stock bajo por ahora.
-      </div>
-
-      <div *ngIf="productosStockBajo.length > 0" class="alerta-lista" style="max-height: 65vh; overflow-y: auto;">
-        <div *ngFor="let p of productosStockBajo; trackBy: trackByProductoBajoId" class="alerta-item">
-          <span class="alerta-nombre">
-            <i class="bi bi-box2 me-1 ico-stock-amarillo"></i>{{ p.nombre }}
-          </span>
-          <span class="alerta-badge" [ngClass]="obtenerClaseStock(p.stockActual)">
-            <i class="bi me-1" [ngClass]="obtenerIconoStock(p.stockActual)"></i>
-            Quedan {{ p.stockActual }} {{ p.unidadMedida }}
-          </span>
-        </div>
-      </div>
-    </div>
-  </div>
+  } @empty {
+    <p class="rs-vacio">{{ movimientos() === null ? 'Cargando...' : 'Todavía no hay fiados ni pagos hoy.' }}</p>
+  }
 </div>

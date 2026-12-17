@@ -22,10 +22,10 @@ public class JwtService {
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.expiration-ms:57600000}") long expirationMs
+            @Value("${app.jwt.expiration-ms:64800000}") long expirationMs
     ) {
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
-        this.expirationMs = expirationMs > 0 ? expirationMs : 57_600_000L;
+        this.expirationMs = expirationMs > 0 ? expirationMs : 64_800_000L;
     }
 
     public String generarToken(UserDetails userDetails) {

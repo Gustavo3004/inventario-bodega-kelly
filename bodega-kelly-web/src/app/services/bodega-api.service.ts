@@ -140,6 +140,18 @@ export class BodegaApiService {
     return this.http.get<any>(`${this.baseUrl}/ventas/resumen-hoy`);
   }
 
+  listarMovimientosHoy(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/fiados/hoy`);
+  }
+
+  listarComprasMayoristas(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/compras-mayoristas`);
+  }
+
+  obtenerSinPagarDesde(): Observable<Record<number, string>> {
+    return this.http.get<Record<number, string>>(`${this.baseUrl}/fiados/sin-pagar-desde`);
+  }
+
   listarClientesFiado(forzarRed = false): Observable<ClienteFiado[]> {
     if (!forzarRed && this.esVigente(this.cacheClientes)) {
       return of(this.cacheClientes!.data);

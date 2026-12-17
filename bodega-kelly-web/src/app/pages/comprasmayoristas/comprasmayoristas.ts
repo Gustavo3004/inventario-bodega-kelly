@@ -130,6 +130,34 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       .sort((a, b) => a.orden - b.orden || a.prov.nombre.localeCompare(b.prov.nombre));
   });
 
+  buscarProveedor = signal('');
+  proveedorAbierto = signal<number | null>(null);
+
+  // Lista "Proveedores": primero a quienes se les compró más recientemente.
+  listaProveedores = computed(() => {
+    const q = this.normalizar(this.buscarProveedor());
+    const compras = this.comprasRecientes();
+    return this.proveedores()
+      .filter(p => this.normalizar(`${p.nombre} ${p.referencia || ''} ${p.telefono || ''}`).includes(q))
+      .map(prov => {
+        const suyas = compras.filter(c => c.proveedorId === prov.id);
+        const digitos = (prov.telefono || '').replace(/\D/g, '');
+        return {
+          prov,
+          cantidad: suyas.length,
+          total: suyas.reduce((suma, c) => suma + Number(c.total || 0), 0),
+          ultima: suyas[0]?.fecha ?? '',
+          telefono: digitos,
+          whatsapp: digitos.length === 9 ? `51${digitos}` : digitos
+        };
+      })
+      .sort((a, b) => b.ultima.localeCompare(a.ultima) || a.prov.nombre.localeCompare(b.prov.nombre));
+  });
+
+  alternarProveedor(id: number): void {
+    this.proveedorAbierto.update(actual => (actual === id ? null : id));
+  }
+
   // Sin texto: primero lo comprado a este proveedor. Con texto: coinciden todas las palabras, en cualquier orden.
   gruposProducto = computed(() => {
     const palabras = this.normalizar(this.selectorTexto()).split(/\s+/).filter(Boolean);
@@ -220,6 +248,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
 
     this.refreshTimer = setInterval(() => {
       if (
+        !document.hidden &&
         !this.mostrarModal() &&
         !this.mostrarModalProveedor() &&
         !this.mostrarModalListaProveedores() &&
@@ -466,6 +495,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   abrirModalListaProveedores(): void {
     this.cerrarTodoDesplegable();
     this.errorListaProvMsg.set('');
+    this.buscarProveedor.set('');
+    this.proveedorAbierto.set(null);
     this.cargarProveedoresDesdeBD();
     this.mostrarModalListaProveedores.set(true);
   }
@@ -560,8 +591,20 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     });
   }
 
+  proveedorEditando = signal<number | null>(null);
+
+  editarProveedor(prov: Proveedor): void {
+    this.cerrarModalListaProveedores();
+    this.abrirModalProveedor();
+    this.proveedorEditando.set(prov.id);
+    this.nuevoProveedorNombre.set(prov.nombre);
+    this.nuevoProveedorTelefono.set(prov.telefono || '');
+    this.nuevoProveedorReferencia.set(prov.referencia || '');
+  }
+
   abrirModalProveedor(): void {
     this.cerrarTodoDesplegable();
+    this.proveedorEditando.set(null);
     this.errorProveedorMsg.set('');
     this.nuevoProveedorNombre.set('');
     this.nuevoProveedorTelefono.set('');
@@ -584,17 +627,27 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.guardandoProveedor.set(true);
     this.errorProveedorMsg.set('');
 
-    this.proveedorService.crear({
+    const datos = {
       nombre: nombreLimpio,
       telefono: this.nuevoProveedorTelefono().trim() || null,
       referencia: this.nuevoProveedorReferencia().trim() || null
-    }).subscribe({
+    };
+    const editando = this.proveedorEditando();
+    const peticion = editando
+      ? this.proveedorService.actualizar(editando, datos)
+      : this.proveedorService.crear(datos);
+
+    peticion.subscribe({
       next: (creado) => {
         this.proveedores.update(actuales =>
-          [...actuales, creado].sort((a, b) => a.nombre.localeCompare(b.nombre))
+          [...actuales.filter(p => p.id !== creado.id), creado].sort((a, b) => a.nombre.localeCompare(b.nombre))
         );
-        this.proveedorId.set(creado.id);
-        this.mayorista.set(creado.nombre);
+        if (editando) {
+          this.cargarComprasDesdeBD();
+        } else {
+          this.proveedorId.set(creado.id);
+          this.mayorista.set(creado.nombre);
+        }
         this.guardandoProveedor.set(false);
         this.mostrarModalProveedor.set(false);
         this.errorProveedorMsg.set('');

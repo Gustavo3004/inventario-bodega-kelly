@@ -1,176 +1,176 @@
 <div class="fiados-wrap">
-  <header class="header">
-    <div>
-      <h2 class="mb-0"><i class="bi bi-journal-bookmark me-2"></i>Fiados</h2>
-      <p class="mb-0">
-        <i class="bi bi-wallet2 me-1"></i>Deuda total en la calle:
-        <strong>S/ {{ totalDeuda() | number:'1.2-2' }}</strong>
-      </p>
+  <header class="fd-cabecera">
+    <div class="fd-titulo">
+      <h2><i class="bi bi-journal-bookmark me-2"></i>Fiados</h2>
+      <button type="button" class="btn-bw-solid" (click)="abrirNuevoCliente()">
+        <i class="bi bi-person-plus me-1"></i>Cliente
+      </button>
     </div>
-    <button type="button" class="btn-bw-solid" (click)="abrirNuevoCliente()">
-      <i class="bi bi-person-plus me-1"></i>
-      <span>Cliente</span>
-    </button>
+    <div class="fd-total">
+      <span>Deuda total en la calle</span>
+      <strong>S/ {{ totalDeuda() | number:'1.2-2' }}</strong>
+    </div>
   </header>
 
   <div class="search-box">
     <i class="bi bi-search search-icon"></i>
     <input
-      type="search"
+      type="text"
+      inputmode="search"
+      enterkeyhint="search"
+      autocomplete="off"
       class="search"
-      placeholder="Buscar cliente por nombre, referencia o teléfono..."
+      placeholder="Buscar cliente..."
+      aria-label="Buscar cliente por nombre, referencia o teléfono"
       [ngModel]="busqueda()"
-      (ngModelChange)="busqueda.set($event)"
+      (ngModelChange)="cambiarBusqueda($event)"
     />
+    @if (busqueda()) {
+      <button type="button" class="search-limpiar" aria-label="Borrar búsqueda" (click)="cambiarBusqueda('')">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    }
+  </div>
+
+  <div class="fd-filtros" #inicioLista>
+    <div class="fd-orden">
+      <button type="button" aria-haspopup="true" [attr.aria-expanded]="ordenAbierto()" (click)="ordenAbierto.set(!ordenAbierto())">
+        <span>{{ nombreOrden() }}</span>
+        <i class="bi" [ngClass]="ordenAbierto() ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+      </button>
+      @if (ordenAbierto()) {
+        <div class="fd-orden-fondo" (click)="ordenAbierto.set(false)"></div>
+        <div class="fd-orden-lista">
+          @for (o of opcionesOrden; track o.valor) {
+            <button type="button" [class.elegida]="orden() === o.valor" (click)="cambiarOrden(o.valor)">{{ o.texto }}</button>
+          }
+        </div>
+      }
+    </div>
+    <button type="button" [class.activo]="soloDeudores()" [attr.aria-pressed]="soloDeudores()" (click)="alternarSoloDeudores()">
+      <i class="bi me-1" [ngClass]="soloDeudores() ? 'bi-check-square-fill' : 'bi-square'"></i>Solo con deuda
+    </button>
   </div>
 
   @if (cargando()) {
     <p class="muted"><i class="bi bi-arrow-repeat me-1"></i>Cargando clientes...</p>
   } @else {
     <div class="list">
-      @for (c of clientesFiltrados(); track c.id) {
-        <article class="card">
-          <div class="row-top">
-            <div class="cliente-info">
-              <div class="avatar-bw">
-                {{ obtenerIniciales(c.nombre) }}
-              </div>
-              <div class="cliente-datos">
-                <div class="name">{{ c.nombre }}</div>
-                @if (c.referencia) {
-                  <div class="meta"><i class="bi bi-geo-alt me-1"></i>{{ c.referencia }}</div>
-                }
-                @if (c.telefono) {
-                  <div class="meta"><i class="bi bi-telephone me-1"></i>{{ c.telefono }}</div>
-                }
-                @if (c.limiteCredito != null) {
-                  <div class="meta"><i class="bi bi-shield-check me-1"></i>Límite: S/ {{ c.limiteCredito | number:'1.2-2' }}</div>
-                }
-              </div>
-            </div>
-
-            <div class="top-right-controls">
-              <div class="debt" [class.ok]="(c.saldoActual ?? 0) <= 0">
-                <i class="bi me-1" [ngClass]="(c.saldoActual ?? 0) <= 0 ? 'bi-check-circle-fill' : 'bi-cash-stack'"></i>S/ {{ (c.saldoActual ?? 0) | number:'1.2-2' }}
-              </div>
-
-              <div class="right-action-stack">
-                <button
-                  type="button"
-                  class="btn-delete-bw"
-                  title="Eliminar cliente (solo sin deuda pendiente)"
-                  aria-label="Eliminar cliente"
-                  (click)="pedirConfirmarEliminarCliente(c)"
-                >
-                  <i class="bi bi-trash3"></i>
-                </button>
-
-                <button
-                  type="button"
-                  class="btn-toggle-acciones-movil"
-                  [title]="estaExpandidoMovil(c.id) ? 'Ocultar acciones' : 'Mostrar más acciones'"
-                  [attr.aria-label]="estaExpandidoMovil(c.id) ? 'Ocultar acciones' : 'Mostrar más acciones'"
-                  [attr.aria-expanded]="estaExpandidoMovil(c.id)"
-                  (click)="toggleAccionesMovil(c.id)"
-                >
-                  <i class="bi" [ngClass]="estaExpandidoMovil(c.id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="actions actions-grid" [class.movil-abierto]="estaExpandidoMovil(c.id)">
-            <button
-              type="button"
-              class="btn-bw-solid"
-              (click)="abrirFiado(c)"
-            >
-              <i class="bi bi-plus-circle me-1"></i>Registrar fiado
-            </button>
-            <button
-              type="button"
-              class="btn-bw-outline"
-              (click)="abrirPago(c)"
-            >
-              <i class="bi bi-cash-coin me-1"></i>Registrar pago
-            </button>
-            <button
-              type="button"
-              class="btn-bw-outline"
-              (click)="toggleHistorial(c)"
-            >
-              <i class="bi me-1" [ngClass]="clienteHistorial()?.id === c.id ? 'bi-eye-slash' : 'bi-clock-history'"></i>
-              <span>{{ clienteHistorial()?.id === c.id ? 'Ocultar' : 'Historial' }}</span>
-            </button>
-            <button
-              type="button"
-              class="btn-bw-outline"
-              title="Editar datos del cliente"
-              (click)="abrirEditarCliente(c)"
-            >
-              <i class="bi bi-pencil-square me-1"></i>Editar
-            </button>
-            <button
-              type="button"
-              class="btn-whatsapp"
-              title="Enviar estado de cuenta por WhatsApp"
-              (click)="enviarEstadoCuentaWhatsApp(c)"
-            >
-              <i class="bi bi-whatsapp me-1"></i>WhatsApp
-            </button>
-          </div>
-
-          @if (clienteHistorial()?.id === c.id) {
-            <div class="history">
-              <h4><i class="bi bi-list-ul me-1"></i>Movimientos</h4>
-              @if (cargandoMovimientos()) {
-                <p class="muted"><i class="bi bi-arrow-repeat me-1"></i>Cargando movimientos...</p>
+      @for (c of clientesVisibles(); track c.id) {
+        <article class="fd-cliente">
+          <button type="button" class="fd-cab" (click)="toggleAccionesMovil(c.id)" [attr.aria-expanded]="estaExpandidoMovil(c.id)">
+            <span class="fd-avatar">{{ obtenerIniciales(c.nombre) }}</span>
+            <span class="fd-datos">
+              <strong>{{ c.nombre }}</strong>
+              <small>{{ c.referencia || c.telefono || 'Toca para ver más' }}</small>
+              @if (diasSinPagar(c); as dias) {
+                <small class="fd-dias" [class.alerta]="dias >= 30">{{ textoSinPagar(dias) }}</small>
+              }
+            </span>
+            <span class="fd-deuda" [class.ok]="(c.saldoActual ?? 0) <= 0">
+              @if ((c.saldoActual ?? 0) <= 0) {
+                <i class="bi bi-check-circle-fill"></i> Al día
               } @else {
-                @for (m of movimientos(); track m.id) {
-                  <div class="mov">
-                    <div class="mov-head">
-                      <div>
-                        <span class="tag" [class.abono]="obtenerTipoMov(m) === 'ABONO'">
-                          <i class="bi me-1" [ngClass]="obtenerTipoMov(m) === 'ABONO' ? 'bi-arrow-down-left-circle' : 'bi-cart-plus'"></i>
-                          {{ obtenerEtiquetaTipoMov(m) }}
-                        </span>
-                        <span class="mov-nota">{{ obtenerNotaMov(m) }}</span>
-                        <div class="meta">
-                          <i class="bi bi-calendar3 me-1"></i>{{ m.fechaMovimiento | date:'dd/MM/yyyy, h:mm a' }}
+                S/ {{ c.saldoActual | number:'1.2-2' }}
+              }
+            </span>
+            <i class="bi" [ngClass]="estaExpandidoMovil(c.id) ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+          </button>
+
+          <div class="fd-rapidas">
+            <button type="button" class="btn-bw-solid" (click)="abrirFiado(c)">
+              <i class="bi bi-plus-circle me-1"></i>Fiar
+            </button>
+            <button type="button" class="btn-bw-outline" (click)="abrirPago(c)">
+              <i class="bi bi-cash-coin me-1"></i>Cobrar
+            </button>
+          </div>
+
+          @if (estaExpandidoMovil(c.id)) {
+            <div class="fd-mas">
+              @if (c.telefono) {
+                <div class="fd-info"><i class="bi bi-telephone"></i>{{ c.telefono }}</div>
+              }
+              @if (c.referencia) {
+                <div class="fd-info"><i class="bi bi-geo-alt"></i>{{ c.referencia }}</div>
+              }
+              @if (c.limiteCredito != null) {
+                <div class="fd-info"><i class="bi bi-shield-check"></i>Límite de crédito: S/ {{ c.limiteCredito | number:'1.2-2' }}</div>
+              }
+
+              <div class="fd-botones">
+                @if ((c.saldoActual ?? 0) > 0) {
+                  <button type="button" class="btn-whatsapp fd-recordar" (click)="enviarRecordatorioWhatsApp(c)">
+                    <i class="bi bi-whatsapp me-1"></i>Recordar pago
+                  </button>
+                }
+                <button type="button" class="btn-bw-outline" (click)="toggleHistorial(c)">
+                  <i class="bi me-1" [ngClass]="clienteHistorial()?.id === c.id ? 'bi-eye-slash' : 'bi-clock-history'"></i>{{ clienteHistorial()?.id === c.id ? 'Ocultar' : 'Historial' }}
+                </button>
+                <button type="button" class="btn-whatsapp" (click)="enviarEstadoCuentaWhatsApp(c)">
+                  <i class="bi bi-receipt me-1"></i>Enviar cuenta
+                </button>
+                <button type="button" class="btn-bw-outline" (click)="abrirEditarCliente(c)">
+                  <i class="bi bi-pencil-square me-1"></i>Editar
+                </button>
+                <button type="button" class="btn-bw-outline fd-borrar" (click)="pedirConfirmarEliminarCliente(c)">
+                  <i class="bi bi-trash3 me-1"></i>Eliminar
+                </button>
+              </div>
+
+            @if (clienteHistorial()?.id === c.id) {
+              <div class="history">
+                <h4><i class="bi bi-list-ul me-1"></i>Movimientos</h4>
+                @if (cargandoMovimientos()) {
+                  <p class="muted"><i class="bi bi-arrow-repeat me-1"></i>Cargando movimientos...</p>
+                } @else {
+                  @for (m of movimientos(); track m.id) {
+                    <div class="mov">
+                      <div class="mov-head">
+                        <div>
+                          <span class="tag" [class.abono]="obtenerTipoMov(m) === 'ABONO'">
+                            <i class="bi me-1" [ngClass]="obtenerTipoMov(m) === 'ABONO' ? 'bi-arrow-down-left-circle' : 'bi-cart-plus'"></i>
+                            {{ obtenerEtiquetaTipoMov(m) }}
+                          </span>
+                          <span class="mov-nota">{{ obtenerNotaMov(m) }}</span>
+                          <div class="meta">
+                            <i class="bi bi-calendar3 me-1"></i>{{ m.fechaMovimiento | date:'dd/MM/yyyy, h:mm a' }}
+                          </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                          <strong class="mov-monto" [class.es-abono]="obtenerTipoMov(m) === 'ABONO'">
+                            {{ obtenerTipoMov(m) === 'ABONO' ? '-' : '+' }}S/ {{ m.monto | number:'1.2-2' }}
+                          </strong>
+                          <button
+                            type="button"
+                            class="btn-delete-bw"
+                            title="Eliminar este registro"
+                            aria-label="Eliminar registro"
+                            [disabled]="guardando()"
+                            (click)="pedirConfirmarEliminarMovimiento(c, m)"
+                          >
+                            <i class="bi bi-trash3"></i>
+                          </button>
                         </div>
                       </div>
-                      <div class="d-flex align-items-center gap-2">
-                        <strong class="mov-monto" [class.es-abono]="obtenerTipoMov(m) === 'ABONO'">
-                          {{ obtenerTipoMov(m) === 'ABONO' ? '-' : '+' }}S/ {{ m.monto | number:'1.2-2' }}
-                        </strong>
-                        <button
-                          type="button"
-                          class="btn-delete-bw"
-                          title="Eliminar este registro"
-                          aria-label="Eliminar registro"
-                          [disabled]="guardando()"
-                          (click)="pedirConfirmarEliminarMovimiento(c, m)"
-                        >
-                          <i class="bi bi-trash3"></i>
-                        </button>
-                      </div>
-                    </div>
 
-                    @if (m.items && m.items.length > 0) {
-                      <div class="mov-items">
-                        @for (prod of m.items; track $index) {
-                          <div class="mov-item-row">
-                            <span><i class="bi bi-box2 me-1"></i><strong>{{ prod.cantidad }}x</strong> {{ prod.productoNombre }}</span>
-                            <span class="meta">S/ {{ prod.subtotal | number:'1.2-2' }}</span>
-                          </div>
-                        }
-                      </div>
-                    }
-                  </div>
-                } @empty {
-                  <p class="muted"><i class="bi bi-inbox me-1"></i>Sin movimientos registrados.</p>
+                      @if (m.items && m.items.length > 0) {
+                        <div class="mov-items">
+                          @for (prod of m.items; track $index) {
+                            <div class="mov-item-row">
+                              <span><i class="bi bi-box2 me-1"></i><strong>{{ prod.cantidad }}x</strong> {{ prod.productoNombre }}</span>
+                              <span class="meta">S/ {{ prod.subtotal | number:'1.2-2' }}</span>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  } @empty {
+                    <p class="muted"><i class="bi bi-inbox me-1"></i>Sin movimientos registrados.</p>
+                  }
                 }
-              }
+              </div>
+            }
             </div>
           }
         </article>
@@ -183,14 +183,29 @@
     </div>
   }
 
+  @if (totalPaginas() > 1) {
+    <nav class="fd-paginas" aria-label="Páginas">
+      <button type="button" [disabled]="paginaActual() === 1" (click)="irAPagina(paginaActual() - 1, inicioLista)">
+        <i class="bi bi-chevron-left"></i> Anterior
+      </button>
+      <span>{{ paginaActual() }} de {{ totalPaginas() }}</span>
+      <button type="button" [disabled]="paginaActual() === totalPaginas()" (click)="irAPagina(paginaActual() + 1, inicioLista)">
+        Siguiente <i class="bi bi-chevron-right"></i>
+      </button>
+    </nav>
+  }
+
   @if (clienteParaFiado(); as fdo) {
-    <div class="backdrop" (click)="filaActivaIndex.set(null)">
-      <div class="sheet modal-center" (click)="$event.stopPropagation()">
+    <div class="backdrop">
+      <div class="sheet modal-center fd-hoja">
         <div class="sheet-top">
           <div>
-            <h3><i class="bi bi-plus-circle me-1"></i>Registrar fiado — {{ fdo.nombre }}</h3>
+            <h3>Fiar a {{ fdo.nombre }}</h3>
             <p class="meta">
-              Deuda actual: <strong class="saldo-badge">S/ {{ (fdo.saldoActual ?? 0) | number:'1.2-2' }}</strong>
+              Debe: <strong>S/ {{ (fdo.saldoActual ?? 0) | number:'1.2-2' }}</strong>
+              @if (fdo.limiteCredito != null) {
+                · Puede fiar: <strong>S/ {{ fdo.limiteCredito - (fdo.saldoActual ?? 0) | number:'1.2-2' }}</strong>
+              }
             </p>
           </div>
           <button type="button" class="btn-close-x" (click)="cerrarFiado()" aria-label="Cerrar">
@@ -207,221 +222,154 @@
           </div>
         }
 
-        <div class="productos-fiado-header">
-          <span class="productos-fiado-titulo">
-            Productos fiados ({{ filasFiado().length }})
-          </span>
-          <button type="button" class="btn-agregar-verde" (click)="agregarFilaFiado()">
-            <i class="bi bi-plus-lg me-1"></i>Agregar producto
-          </button>
-        </div>
-
-        <div class="productos-fiado-lista">
+        <div class="fd-scroll">
           @for (fila of filasFiado(); track fila.uid; let idx = $index) {
-            <div class="producto-fiado-box">
-              <div class="producto-fiado-box-top">
-                <div class="producto-fiado-num">
-                  Producto #{{ idx + 1 }}
-                </div>
+            <div class="fd-item">
+              <div class="fd-item-top">
+                <button type="button" class="fd-producto" [class.vacio]="!fila.texto" (click)="abrirSelector(idx)">
+                  <span>{{ fila.texto || 'Elegir producto' }}</span>
+                  <i class="bi bi-search"></i>
+                </button>
                 @if (filasFiado().length > 1) {
-                  <button
-                    type="button"
-                    class="btn-delete-item"
-                    title="Quitar producto"
-                    aria-label="Quitar producto"
-                    (click)="quitarFilaFiado(idx)"
-                  >
+                  <button type="button" class="fd-quitar" aria-label="Quitar producto" (click)="quitarFilaFiado(idx)">
                     <i class="bi bi-trash3"></i>
                   </button>
                 }
               </div>
 
-              <div class="buscador-prod-wrap">
-                <input
-                  type="text"
-                  class="input-con-limpiar"
-                  placeholder="Buscar nombre de producto..."
-                  [ngModel]="fila.texto"
-                  (focus)="filaActivaIndex.set(idx)"
-                  (ngModelChange)="onEscribirFilaFiado(idx, $event)"
-                />
-
-                @if (fila.texto.trim().length > 0 || fila.productoElegido) {
-                  <button
-                    type="button"
-                    class="btn-limpiar-prod"
-                    title="Limpiar producto"
-                    aria-label="Limpiar producto"
-                    (click)="limpiarFilaFiado(idx)"
-                  >
-                    <i class="bi bi-x-lg"></i>
-                  </button>
-                } @else {
-                  <span class="icono-buscar-input" aria-hidden="true">
-                    <i class="bi bi-search"></i>
-                  </span>
-                }
-
-                @if (filaActivaIndex() === idx && sugerenciasParaFila(idx).length > 0) {
-                  <div class="sugerencias-lista">
-                    @for (sug of sugerenciasParaFila(idx); track sug.id) {
-                      <button
-                        type="button"
-                        class="sugerencia-fila"
-                        (click)="seleccionarProductoFila(idx, sug)"
-                      >
-                        <span class="sugerencia-nombre">{{ sug.nombre }}</span>
-                        <span class="sugerencia-precio">S/ {{ sug.precioVentaActual | number:'1.2-2' }}</span>
-                      </button>
-                    }
-                  </div>
-                }
-              </div>
-
-              <div class="fila-valores-grid mt-2">
-                <div>
-                  <div class="section-label">Cantidad</div>
-                  <input
-                    type="number"
-                    step="1"
-                    min="1"
-                    placeholder="1"
-                    [ngModel]="fila.cantidad"
-                    (ngModelChange)="onCambiarCantidadFila(idx, $event)"
-                  />
-                </div>
-                <div>
-                  <div class="section-label">Precio (S/)</div>
-                  <input
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="0.00"
-                    [ngModel]="fila.precioTexto"
-                    (ngModelChange)="onCambiarPrecioFila(idx, $event)"
-                    (blur)="onBlurPrecioFila(idx)"
-                  />
-                </div>
-                <div>
-                  <div class="section-label">Subtotal (S/)</div>
-                  <input
-                    type="text"
-                    inputmode="decimal"
-                    placeholder="0.00"
-                    [ngModel]="fila.subtotalTexto"
-                    (ngModelChange)="onCambiarSubtotalFila(idx, $event)"
-                    (blur)="onBlurSubtotalFila(idx)"
-                  />
-                </div>
-              </div>
-
-              @if (fila.texto.trim().length > 0 || fila.precioUnitario > 0 || fila.subtotal > 0) {
-                <div class="producto-fiado-resumen">
-                  <span>S/ {{ fila.precioUnitario | number:'1.2-2' }} × {{ fila.cantidad }}</span>
-                  <strong>Subtotal: S/ {{ fila.subtotal | number:'1.2-2' }}</strong>
+              @if (fila.texto) {
+                <div class="fd-valores">
+                  <label>
+                    <span>Cantidad</span>
+                    <span class="fd-cantidad">
+                      <button type="button" aria-label="Quitar uno" (click)="cambiarCantidad(idx, -1)">−</button>
+                      <input type="number" inputmode="decimal" min="1" [ngModel]="fila.cantidad" (ngModelChange)="onCambiarCantidadFila(idx, $event)" />
+                      <button type="button" aria-label="Agregar uno" (click)="cambiarCantidad(idx, 1)">+</button>
+                    </span>
+                  </label>
+                  <label>
+                    <span>Precio c/u</span>
+                    <input type="text" inputmode="decimal" [ngModel]="fila.precioTexto"
+                      (ngModelChange)="onCambiarPrecioFila(idx, $event)" (blur)="onBlurPrecioFila(idx)" />
+                  </label>
+                  <label>
+                    <span>Subtotal</span>
+                    <input type="text" inputmode="decimal" [ngModel]="fila.subtotalTexto"
+                      (ngModelChange)="onCambiarSubtotalFila(idx, $event)" (blur)="onBlurSubtotalFila(idx)" />
+                  </label>
                 </div>
               }
             </div>
           }
+
+          <button type="button" class="fd-agregar" (click)="agregarFilaFiado()">
+            <i class="bi bi-plus-lg me-1"></i>Otro producto
+          </button>
+
+          <input type="text" placeholder="Nota (opcional): paga mañana..." aria-label="Nota adicional" [(ngModel)]="notaExtraFiado" />
         </div>
 
-        @if (totalAcumuladoFilasFiado() > 0) {
-          <div class="suma-productos-banner">
-            <span><i class="bi bi-calculator me-1"></i>Monto sumado ({{ filasFiado().length }} {{ filasFiado().length === 1 ? 'producto' : 'productos' }}):</span>
-            <strong>S/ {{ totalAcumuladoFilasFiado() | number:'1.2-2' }}</strong>
-          </div>
-        }
-
-        <div class="section-label"><i class="bi bi-cash-coin me-1"></i>Monto total final a fiar (S/) *</div>
-        <input
-          type="text"
-          inputmode="decimal"
-          placeholder="Ej. 8.00 (puedes ajustar el monto libremente)"
-          [(ngModel)]="montoFiado"
-          (ngModelChange)="errorMsg.set('')"
-        />
-
-        <div class="section-label"><i class="bi bi-pencil me-1"></i>Nota adicional (opcional)</div>
-        <input
-          type="text"
-          placeholder="Ej. Lo paga mañana, helada..."
-          [(ngModel)]="notaExtraFiado"
-        />
-
-        <div class="actions modal-actions">
-          <button type="button" class="btn-bw-outline flex1" (click)="cerrarFiado()">Cancelar</button>
-          <button
-            type="button"
-            class="btn-bw-solid flex1"
-            [disabled]="guardando()"
-            (click)="confirmarFiado()"
-          >
-            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar fiado' }}
+        <div class="fd-pie">
+          <label>
+            <span>Total S/</span>
+            <input type="text" inputmode="decimal" placeholder="0.00" [(ngModel)]="montoFiado" (ngModelChange)="errorMsg.set('')" />
+          </label>
+          <button type="button" class="btn-bw-solid" [disabled]="guardando()" (click)="confirmarFiado()">
+            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar' }}
           </button>
         </div>
       </div>
     </div>
+
+    @if (selectorFila() !== null) {
+      <div class="cm-selector-fondo" (click)="cerrarSelector()">
+        <div class="fd-selector" (click)="$event.stopPropagation()">
+          <div class="sheet-top">
+            <h3>Elegir producto</h3>
+            <button type="button" class="btn-close-x" (click)="cerrarSelector()" aria-label="Cerrar">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
+          <input type="search" placeholder="Escribe el nombre..." aria-label="Buscar producto"
+            [ngModel]="selectorTexto()" (ngModelChange)="selectorTexto.set($event)" />
+          <div class="fd-resultados">
+            @if (selectorTexto().trim()) {
+              <button type="button" class="fd-libre" (click)="usarTextoLibre()">
+                <span>Anotar “{{ selectorTexto().trim() }}”</span><small>fuera del catálogo</small>
+              </button>
+            }
+            @if (productos().length === 0) {
+              <p class="muted">Cargando productos...</p>
+            }
+            @for (prod of resultadosSelector(); track prod.id) {
+              <button type="button" (click)="elegirProducto(prod)">
+                <span>{{ prod.nombre }}</span><strong>S/ {{ prod.precioVentaActual | number:'1.2-2' }}</strong>
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    }
   }
 
   @if (mostrarFormulario()) {
-    <div class="backdrop">
-      <div class="sheet modal-center">
+    <div class="backdrop fd-abajo">
+      <div class="sheet modal-center fd-form">
         <div class="sheet-top">
-          <div>
-            <h3><i class="bi bi-person-plus me-1"></i>Nuevo cliente de fiado</h3>
-            <p class="meta">Registra un vecino para llevar el control de sus fiados</p>
-          </div>
+          <h3>Cliente nuevo</h3>
           <button type="button" class="btn-close-x" (click)="cerrarNuevoCliente()" aria-label="Cerrar">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
 
-        @if (errorMsg()) {
-          <div class="popup-error">
-            <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
-            <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
-              <i class="bi bi-x-lg"></i>
-            </button>
+        <div class="fd-form-cuerpo">
+          @if (errorMsg()) {
+            <div class="popup-error">
+              <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
+              <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+          }
+
+          <div class="fd-avatar-previo">
+            <span class="fd-avatar">{{ obtenerIniciales(nuevoCliente.nombre) }}</span>
+            <input type="text" class="fd-nombre" placeholder="Nombre o apodo" aria-label="Nombre o apodo (obligatorio)"
+              autocomplete="off" autocapitalize="words" [(ngModel)]="nuevoCliente.nombre" (ngModelChange)="errorMsg.set('')" />
           </div>
-        }
 
-        <div class="section-label"><i class="bi bi-person me-1"></i>Nombre o apodo *</div>
-        <input
-          type="text"
-          placeholder="Nombre o apodo *"
-          [(ngModel)]="nuevoCliente.nombre"
-        />
+          <p class="fd-opcional">Opcional</p>
 
-        <div class="section-label"><i class="bi bi-telephone me-1"></i>Teléfono / WhatsApp (opcional)</div>
-        <input
-          type="tel"
-          placeholder="Ej. 987654321"
-          [(ngModel)]="nuevoCliente.telefono"
-        />
+          <label class="fd-campo">
+            <i class="bi bi-whatsapp"></i>
+            <input type="tel" inputmode="tel" placeholder="Celular / WhatsApp" aria-label="Celular o WhatsApp"
+              [(ngModel)]="nuevoCliente.telefono" />
+          </label>
 
-        <div class="section-label"><i class="bi bi-geo-alt me-1"></i>Referencia (opcional)</div>
-        <input
-          type="text"
-          placeholder="Ej. Casa verde, frente al parque"
-          [(ngModel)]="nuevoCliente.referencia"
-        />
+          <label class="fd-campo">
+            <i class="bi bi-geo-alt"></i>
+            <input type="text" placeholder="Referencia: casa verde" aria-label="Referencia"
+              [(ngModel)]="nuevoCliente.referencia" />
+          </label>
 
-        <div class="section-label"><i class="bi bi-shield-check me-1"></i>Límite de crédito S/ (opcional)</div>
-        <input
-          type="number"
-          step="0.50"
-          min="0"
-          placeholder="Sin límite si se deja vacío"
-          [(ngModel)]="nuevoCliente.limiteCredito"
-        />
+          <span class="fd-etiqueta">Fiarle como máximo</span>
+          <div class="fd-limites">
+            <button type="button" [class.activo]="!nuevoCliente.limiteCredito && nuevoCliente.limiteCredito !== 0"
+              (click)="nuevoCliente.limiteCredito = null">Sin límite</button>
+            @for (monto of [20, 50, 100]; track monto) {
+              <button type="button" [class.activo]="nuevoCliente.limiteCredito === monto"
+                (click)="nuevoCliente.limiteCredito = monto">S/ {{ monto }}</button>
+            }
+          </div>
+          <label class="fd-campo">
+            <span>S/</span>
+            <input type="number" inputmode="decimal" step="0.50" min="0" placeholder="Otro monto" aria-label="Límite de crédito en soles"
+              [(ngModel)]="nuevoCliente.limiteCredito" />
+          </label>
+        </div>
 
-        <div class="actions modal-actions">
-          <button type="button" class="btn-bw-outline flex1" (click)="cerrarNuevoCliente()">Cancelar</button>
-          <button
-            type="button"
-            class="btn-bw-solid flex1"
-            [disabled]="guardando()"
-            (click)="guardarCliente()"
-          >
+        <div class="fd-form-pie">
+          <button type="button" class="fd-guardar" [disabled]="guardando() || !nuevoCliente.nombre.trim()" (click)="guardarCliente()">
             <i class="bi bi-check-lg me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar cliente' }}
           </button>
         </div>
@@ -430,65 +378,63 @@
   }
 
   @if (clienteEditando(); as edit) {
-    <div class="backdrop">
-      <div class="sheet modal-center">
+    <div class="backdrop fd-abajo">
+      <div class="sheet modal-center fd-form">
         <div class="sheet-top">
-          <div>
-            <h3><i class="bi bi-pencil-square me-1"></i>Editar cliente</h3>
-            <p class="meta">Actualiza teléfono, referencia o límite sin afectar su saldo</p>
-          </div>
+          <h3>Editar cliente</h3>
           <button type="button" class="btn-close-x" (click)="cerrarEditarCliente()" aria-label="Cerrar">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
 
-        @if (errorMsg()) {
-          <div class="popup-error">
-            <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
-            <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
-              <i class="bi bi-x-lg"></i>
-            </button>
+        <div class="fd-form-cuerpo">
+          @if (errorMsg()) {
+            <div class="popup-error">
+              <span><i class="bi bi-exclamation-triangle me-1"></i>{{ errorMsg() }}</span>
+              <button type="button" class="popup-close" (click)="errorMsg.set('')" aria-label="Cerrar aviso">
+                <i class="bi bi-x-lg"></i>
+              </button>
+            </div>
+          }
+
+          <div class="fd-avatar-previo">
+            <span class="fd-avatar">{{ obtenerIniciales(formEdicionCliente.nombre) }}</span>
+            <input type="text" class="fd-nombre" placeholder="Nombre o apodo" aria-label="Nombre o apodo (obligatorio)"
+              autocomplete="off" autocapitalize="words" [(ngModel)]="formEdicionCliente.nombre" (ngModelChange)="errorMsg.set('')" />
           </div>
-        }
 
-        <div class="section-label"><i class="bi bi-person me-1"></i>Nombre o apodo *</div>
-        <input
-          type="text"
-          placeholder="Nombre o apodo *"
-          [(ngModel)]="formEdicionCliente.nombre"
-        />
+          <p class="fd-opcional">Opcional</p>
 
-        <div class="section-label"><i class="bi bi-telephone me-1"></i>Teléfono / WhatsApp</div>
-        <input
-          type="tel"
-          placeholder="Ej. 987654321"
-          [(ngModel)]="formEdicionCliente.telefono"
-        />
+          <label class="fd-campo">
+            <i class="bi bi-whatsapp"></i>
+            <input type="tel" inputmode="tel" placeholder="Celular / WhatsApp" aria-label="Celular o WhatsApp"
+              [(ngModel)]="formEdicionCliente.telefono" />
+          </label>
 
-        <div class="section-label"><i class="bi bi-geo-alt me-1"></i>Referencia</div>
-        <input
-          type="text"
-          placeholder="Ej. Casa verde, frente al parque"
-          [(ngModel)]="formEdicionCliente.referencia"
-        />
+          <label class="fd-campo">
+            <i class="bi bi-geo-alt"></i>
+            <input type="text" placeholder="Referencia: casa verde" aria-label="Referencia"
+              [(ngModel)]="formEdicionCliente.referencia" />
+          </label>
 
-        <div class="section-label"><i class="bi bi-shield-check me-1"></i>Límite de crédito S/ (opcional)</div>
-        <input
-          type="number"
-          step="0.50"
-          min="0"
-          placeholder="Sin límite si se deja vacío"
-          [(ngModel)]="formEdicionCliente.limiteCredito"
-        />
+          <span class="fd-etiqueta">Fiarle como máximo</span>
+          <div class="fd-limites">
+            <button type="button" [class.activo]="!formEdicionCliente.limiteCredito && formEdicionCliente.limiteCredito !== 0"
+              (click)="formEdicionCliente.limiteCredito = null">Sin límite</button>
+            @for (monto of [20, 50, 100]; track monto) {
+              <button type="button" [class.activo]="formEdicionCliente.limiteCredito === monto"
+                (click)="formEdicionCliente.limiteCredito = monto">S/ {{ monto }}</button>
+            }
+          </div>
+          <label class="fd-campo">
+            <span>S/</span>
+            <input type="number" inputmode="decimal" step="0.50" min="0" placeholder="Otro monto" aria-label="Límite de crédito en soles"
+              [(ngModel)]="formEdicionCliente.limiteCredito" />
+          </label>
+        </div>
 
-        <div class="actions modal-actions">
-          <button type="button" class="btn-bw-outline flex1" (click)="cerrarEditarCliente()">Cancelar</button>
-          <button
-            type="button"
-            class="btn-bw-solid flex1"
-            [disabled]="guardando()"
-            (click)="guardarEdicionCliente()"
-          >
+        <div class="fd-form-pie">
+          <button type="button" class="fd-guardar" [disabled]="guardando() || !formEdicionCliente.nombre.trim()" (click)="guardarEdicionCliente()">
             <i class="bi bi-check-lg me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar cambios' }}
           </button>
         </div>
@@ -600,40 +546,18 @@
           </div>
         }
 
-        <div class="section-label"><i class="bi bi-lightning-charge me-1"></i>Montos rápidos</div>
+        <button type="button" class="fd-todo" [class.active]="montoPago === sel.saldoActual"
+          (click)="montoPago = sel.saldoActual; errorMsg.set('')">
+          <span>Pagó todo</span><strong>S/ {{ (sel.saldoActual ?? 0) | number:'1.2-2' }}</strong>
+        </button>
+
         <div class="quick">
-          <button
-            type="button"
-            class="chip-monto"
-            [class.active]="montoPago === 5"
-            (click)="montoPago = 5; errorMsg.set('')"
-          >
-            @if (montoPago === 5) { <i class="bi bi-check-lg me-1"></i> } + S/ 5
-          </button>
-          <button
-            type="button"
-            class="chip-monto"
-            [class.active]="montoPago === 10"
-            (click)="montoPago = 10; errorMsg.set('')"
-          >
-            @if (montoPago === 10) { <i class="bi bi-check-lg me-1"></i> } + S/ 10
-          </button>
-          <button
-            type="button"
-            class="chip-monto"
-            [class.active]="montoPago === 20"
-            (click)="montoPago = 20; errorMsg.set('')"
-          >
-            @if (montoPago === 20) { <i class="bi bi-check-lg me-1"></i> } + S/ 20
-          </button>
-          <button
-            type="button"
-            class="chip-monto"
-            [class.active]="montoPago === sel.saldoActual"
-            (click)="montoPago = sel.saldoActual; errorMsg.set('')"
-          >
-            @if (montoPago === sel.saldoActual) { <i class="bi bi-check-lg me-1"></i> } Todo
-          </button>
+          @for (monto of [5, 10, 20, 50]; track monto) {
+            <button type="button" class="chip-monto" [class.active]="montoPago === monto"
+              [disabled]="monto > (sel.saldoActual ?? 0)" (click)="montoPago = monto; errorMsg.set('')">
+              S/ {{ monto }}
+            </button>
+          }
         </div>
 
         <input
@@ -643,7 +567,13 @@
           placeholder="Monto del pago (S/)"
           [(ngModel)]="montoPago"
           (ngModelChange)="errorMsg.set('')"
+          inputmode="decimal"
         />
+        @if (obtenerMontoPagoReactivo() > 0 && restanteTrasPago(sel) >= 0) {
+          <p class="fd-restante">
+            {{ restanteTrasPago(sel) === 0 ? 'Queda al día' : 'Quedará debiendo S/ ' + (restanteTrasPago(sel) | number:'1.2-2') }}
+          </p>
+        }
 
         <div class="metodo-banner">
           <span><i class="bi bi-credit-card-2-front me-1"></i>MÉTODO DE PAGO</span>
@@ -714,14 +644,13 @@
         }
 
         <div class="actions modal-actions">
-          <button type="button" class="btn-bw-outline flex1" (click)="cerrarPago()">Cancelar</button>
           <button
             type="button"
             class="btn-bw-solid flex1"
             [disabled]="guardando()"
             (click)="confirmarPago()"
           >
-            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Confirmar pago' }}
+            <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : (obtenerMontoPagoReactivo() > 0 ? 'Cobrar S/ ' + (obtenerMontoPagoReactivo() | number:'1.2-2') : 'Confirmar pago') }}
           </button>
         </div>
       </div>

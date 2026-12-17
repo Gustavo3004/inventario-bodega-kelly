@@ -1,13 +1,13 @@
 <div class="vender-page">
-  <button
-    type="button"
-    class="btn-carrito-top"
-    (click)="abrirCarrito()"
-  >
-    <i class="bi bi-cart3"></i>
-    <span>Carrito</span>
+  <header class="vd-cabecera">
+    <h2><i class="bi bi-cart3 me-2"></i>Vender</h2>
+  </header>
+
+  <button *ngIf="totalItemsCarrito > 0" type="button" class="btn-carrito-top" (click)="abrirCarrito()">
     <span class="badge-top-count">{{ totalItemsCarrito }}</span>
+    <span class="vd-ver">Ver carrito</span>
     <span class="badge-top-total">S/ {{ totalVenta | number:'1.2-2' }}</span>
+    <i class="bi bi-chevron-right"></i>
   </button>
 
   <div class="buscador-box">
@@ -16,7 +16,8 @@
       <input
         type="text"
         class="form-control input-busqueda"
-        placeholder="¿Qué producto quieres buscar? (ej. Helados, Inca Kola...)"
+        placeholder="Buscar producto..."
+        aria-label="Buscar producto"
         [(ngModel)]="busqueda"
         (focus)="mostrarRecientes = true"
         (blur)="ocultarRecientesConRetraso()"
@@ -141,11 +142,11 @@
     No se encontraron productos con ese filtro.
   </div>
 
-  <div class="catalogo-grid">
+  <div class="catalogo-grid" #inicioLista>
     <div
-      *ngFor="let prod of productosFiltrados; trackBy: trackById"
+      *ngFor="let prod of productosVisibles; trackBy: trackById"
       class="prod-card"
-      [class.sin-stock-card]="(prod.stockActual ?? 0) <= 0"
+      [class.en-carrito]="cantidadEnCarrito(prod.id) > 0"
     >
       <div class="prod-img-wrap">
         <ng-container *ngIf="obtenerRutaImagenReal(prod) as rutaImg; else sinImagen">
@@ -153,179 +154,149 @@
             [src]="rutaImg"
             [alt]="prod.nombre"
             class="prod-img"
+            loading="lazy"
+            decoding="async"
             (error)="onErrorImagen(rutaImg)"
           />
         </ng-container>
         <ng-template #sinImagen>
-          <div class="prod-placeholder">
+          <div class="prod-placeholder" [style.background]="obtenerEstiloPlaceholder(prod).bg" [style.color]="obtenerEstiloPlaceholder(prod).color">
             <i class="bi" [ngClass]="obtenerEstiloPlaceholder(prod).icono"></i>
           </div>
         </ng-template>
-
-        <span *ngIf="cantidadEnCarrito(prod.id) > 0" class="badge-carrito">
-          <i class="bi bi-bag-check me-1"></i>{{ cantidadEnCarrito(prod.id) }}
-        </span>
       </div>
 
       <div class="prod-body">
         <div class="prod-nombre">{{ prod.nombre }}</div>
-        <div class="prod-footer">
-          <span class="prod-precio">S/ {{ prod.precioVentaActual | number:'1.2-2' }}</span>
-          <small class="prod-stock" [ngClass]="obtenerClaseStock(prod.stockActual)">
-            <i class="bi me-1" [ngClass]="(prod.stockActual ?? 0) <= 0 ? 'bi-x-circle' : ((prod.stockActual ?? 0) <= 5 ? 'bi-exclamation-triangle' : 'bi-box2')"></i>{{ prod.stockActual ?? 0 }}
+        <div class="prod-precio-fila">
+          <div class="prod-precio">S/ {{ prod.precioVentaActual | number:'1.2-2' }}</div>
+          <small class="prod-aviso" [class.bajo]="(prod.stockActual ?? 0) <= (prod.stockMinimo ?? 5)" [class.agotado]="(prod.stockActual ?? 0) <= 0">
+            {{ (prod.stockActual ?? 0) <= 0 ? 'Sin stock' : 'Stock ' + prod.stockActual }}
           </small>
         </div>
 
-        <div class="prod-controles-qty">
-          <button
-            type="button"
-            class="btn-qty-menos"
-            [disabled]="cantidadEnCarrito(prod.id) === 0"
-            (click)="$event.stopPropagation(); restarProductoCatalogo(prod)"
-          >
-            <i class="bi bi-dash-lg"></i>
-          </button>
-          <span class="prod-qty-num">{{ cantidadEnCarrito(prod.id) }}</span>
-          <button
-            type="button"
-            class="btn-qty-mas-verde"
-            [disabled]="(prod.stockActual ?? 0) <= 0 || cantidadEnCarrito(prod.id) >= (prod.stockActual ?? 0)"
-            (click)="$event.stopPropagation(); agregarAlCarrito(prod)"
-          >
-            <i class="bi bi-plus-lg"></i>
-          </button>
-        </div>
+        <button
+          *ngIf="cantidadEnCarrito(prod.id) === 0; else cantidad"
+          type="button"
+          class="btn-qty-mas-verde prod-agregar"
+          [disabled]="(prod.stockActual ?? 0) <= 0"
+          (click)="agregarAlCarrito(prod)"
+        >
+          <i class="bi bi-plus-lg me-1"></i>{{ (prod.stockActual ?? 0) <= 0 ? 'Agotado' : 'Agregar' }}
+        </button>
+        <ng-template #cantidad>
+          <div class="prod-controles-qty">
+            <button type="button" class="btn-qty-menos" aria-label="Quitar uno" (click)="restarProductoCatalogo(prod)">
+              <i class="bi bi-dash-lg"></i>
+            </button>
+            <span class="prod-qty-num">{{ cantidadEnCarrito(prod.id) }}</span>
+            <button
+              type="button"
+              class="btn-qty-mas-verde"
+              aria-label="Agregar uno"
+              [disabled]="cantidadEnCarrito(prod.id) >= (prod.stockActual ?? 0)"
+              (click)="agregarAlCarrito(prod)"
+            >
+              <i class="bi bi-plus-lg"></i>
+            </button>
+          </div>
+        </ng-template>
       </div>
     </div>
   </div>
 
+  <nav *ngIf="totalPaginas > 1" class="paginador" aria-label="Páginas">
+    <button type="button" [disabled]="pagina === 1" (click)="irAPagina(pagina - 1, inicioLista)">
+      <i class="bi bi-chevron-left"></i> Anterior
+    </button>
+    <span>{{ pagina }} de {{ totalPaginas }}</span>
+    <button type="button" [disabled]="pagina === totalPaginas" (click)="irAPagina(pagina + 1, inicioLista)">
+      Siguiente <i class="bi bi-chevron-right"></i>
+    </button>
+  </nav>
+
   <div *ngIf="carritoAbierto" class="carrito-drawer-backdrop">
     <div class="carrito-drawer-card">
       <div class="carrito-header">
-        <div class="d-flex align-items-center gap-2">
-          <i class="bi bi-cart-check fs-5"></i>
-          <span class="fw-bold">
-            Carrito ({{ totalItemsCarrito }} {{ totalItemsCarrito === 1 ? 'item' : 'items' }})
-          </span>
+        <div class="ct-titulo">
+          Carrito <span>{{ totalItemsCarrito }} {{ totalItemsCarrito === 1 ? 'producto' : 'productos' }}</span>
         </div>
         <div class="d-flex align-items-center gap-2">
-          <span class="carrito-total-badge">S/ {{ totalVenta | number:'1.2-2' }}</span>
+          <button *ngIf="carrito.length > 0" type="button" class="ct-vaciar" [class.confirmar]="confirmarVaciado" (click)="vaciarCarrito()">
+            {{ confirmarVaciado ? '¿Seguro?' : 'Vaciar' }}
+          </button>
           <button type="button" class="btn-close-bw" aria-label="Cerrar" (click)="cerrarCarrito()">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
       </div>
 
+      <div class="carrito-scroll">
       <div *ngIf="carrito.length === 0" class="text-center text-muted py-4 small">
         <i class="bi bi-cart-x fs-2 d-block mb-2"></i>
-        Tu carrito está vacío. Usa el botón + en un producto para agregarlo.
+        Tu carrito está vacío.
       </div>
 
       <div *ngIf="carrito.length > 0" class="carrito-items">
         <div *ngFor="let item of carrito; trackBy: trackByItemProductoId" class="carrito-item">
           <div class="carrito-item-info">
-            <div class="fw-bold small">{{ item.producto.nombre }}</div>
-            <small class="text-muted">S/ {{ item.precioUnitario | number:'1.2-2' }} c/u</small>
+            <div class="ct-nombre">{{ item.producto.nombre }}</div>
+            <div class="ct-precio">
+              <strong>S/ {{ (item.cantidad * item.precioUnitario) | number:'1.2-2' }}</strong>
+              <small *ngIf="item.cantidad > 1">S/ {{ item.precioUnitario | number:'1.2-2' }} c/u</small>
+            </div>
           </div>
 
           <div class="qty-controls">
-            <button type="button" class="btn-qty" (click)="cambiarCantidad(item, -1)">
-              <i class="bi bi-dash"></i>
+            <button type="button" class="btn-qty" [class.quitar]="item.cantidad <= 1"
+              [attr.aria-label]="item.cantidad <= 1 ? 'Quitar del carrito' : 'Quitar uno'" (click)="cambiarCantidad(item, -1)">
+              <i class="bi" [ngClass]="item.cantidad <= 1 ? 'bi-trash' : 'bi-dash-lg'"></i>
             </button>
             <span class="qty-valor">{{ item.cantidad }}</span>
-            <button
-              type="button"
-              class="btn-qty"
-              [disabled]="item.cantidad >= (item.producto.stockActual ?? 0)"
-              (click)="cambiarCantidad(item, 1)"
-            >
-              <i class="bi bi-plus"></i>
+            <button type="button" class="btn-qty" aria-label="Agregar uno" [disabled]="item.cantidad >= (item.producto.stockActual ?? 0)" (click)="cambiarCantidad(item, 1)">
+              <i class="bi bi-plus-lg"></i>
             </button>
-            <button type="button" class="btn-del" (click)="eliminarDelCarrito(item)" title="Quitar">
-              <i class="bi bi-trash"></i>
-            </button>
-          </div>
-
-          <div class="carrito-subtotal">
-            S/ {{ (item.cantidad * item.precioUnitario) | number:'1.2-2' }}
           </div>
         </div>
       </div>
 
       <ng-container *ngIf="carrito.length > 0">
-        <div class="bloque-cobro mt-3">
-          <div class="bloque-titulo"><i class="bi bi-tag me-1"></i>TIPO DE VENTA</div>
-          <div class="tipo-pago-row">
-            <button
-              type="button"
-              class="tipo-btn"
-              [class.activo-contado]="tipoPago === 'CONTADO'"
-              (click)="tipoPago = 'CONTADO'; clienteSeleccionadoId = null; mostrarFormNuevoClienteFiado = false; cdr.detectChanges()"
-            >
-              <i class="bi bi-check-circle me-1"></i> Contado
-            </button>
-            <button
-              type="button"
-              class="tipo-btn"
-              [class.activo-fiado]="tipoPago === 'FIADO'"
-              (click)="tipoPago = 'FIADO'; cdr.detectChanges()"
-            >
-              <i class="bi bi-journal-bookmark me-1"></i> Fiado
-            </button>
-          </div>
+        <div class="ct-segmento" role="group" aria-label="Tipo de venta">
+          <button type="button" [class.activo]="tipoPago === 'CONTADO'"
+            (click)="tipoPago = 'CONTADO'; clienteSeleccionadoId = null; mostrarFormNuevoClienteFiado = false; cdr.detectChanges()">
+            <i class="bi bi-cash-stack me-1"></i>Contado
+          </button>
+          <button type="button" [class.activo]="tipoPago === 'FIADO'" [class.fiado]="tipoPago === 'FIADO'"
+            (click)="tipoPago = 'FIADO'; cdr.detectChanges()">
+            <i class="bi bi-journal-bookmark me-1"></i>Fiado
+          </button>
         </div>
 
-        <div *ngIf="tipoPago === 'CONTADO'" class="bloque-cobro mt-2">
-          <div class="bloque-titulo"><i class="bi bi-wallet2 me-1"></i>MÉTODO DE PAGO</div>
-          <div class="metodo-pago-row">
-            <button
-              type="button"
-              class="metodo-btn"
-              [class.activo-efectivo]="metodoPago === 'EFECTIVO'"
-              (click)="metodoPago = 'EFECTIVO'; qrAmpliado = false; cdr.detectChanges()"
-            >
-              <i class="bi bi-cash-coin me-1"></i> Efectivo
+        <div *ngIf="tipoPago === 'CONTADO'">
+          <div class="ct-segmento claro" role="group" aria-label="Método de pago">
+            <button type="button" [class.activo]="metodoPago === 'EFECTIVO'"
+              (click)="metodoPago = 'EFECTIVO'; qrAmpliado = false; cdr.detectChanges()">
+              Efectivo
             </button>
-            <button
-              type="button"
-              class="metodo-btn"
-              [class.activo-yape]="metodoPago === 'YAPE_PLIN'"
-              (click)="metodoPago = 'YAPE_PLIN'; reintentarQrYapePlin(); cdr.detectChanges()"
-            >
-              <i class="bi bi-phone-vibrate me-1"></i> Yape / Plin
+            <button type="button" [class.activo]="metodoPago === 'YAPE_PLIN'"
+              (click)="metodoPago = 'YAPE_PLIN'; reintentarQrYapePlin(); cdr.detectChanges()">
+              Yape / Plin
             </button>
           </div>
 
-          <div *ngIf="metodoPago === 'EFECTIVO'" class="vuelto-box mt-2">
-            <div class="vuelto-fila-input">
-              <label class="vuelto-label"><i class="bi bi-cash me-1"></i>Recibido S/:</label>
-              <input
-                type="number"
-                step="0.50"
-                min="0"
-                class="vuelto-input"
-                placeholder="0.00"
-                [(ngModel)]="montoRecibido"
-              />
-              <button
-                type="button"
-                class="btn-exacto-bw"
-                (click)="montoRecibido = +(totalVenta.toFixed(2)); cdr.detectChanges()"
-              >
-                Exacto
-              </button>
-            </div>
-
+          <div *ngIf="metodoPago === 'EFECTIVO'">
+            <label class="ct-recibido">
+              <span>Paga con S/</span>
+              <input type="number" inputmode="decimal" step="0.10" min="0" placeholder="0.00" [(ngModel)]="montoRecibido" />
+            </label>
             <div class="vuelto-chips">
-              <button type="button" class="btn-chip-billete" (click)="montoRecibido = 5; cdr.detectChanges()">S/ 5</button>
-              <button type="button" class="btn-chip-billete" (click)="montoRecibido = 10; cdr.detectChanges()">S/ 10</button>
-              <button type="button" class="btn-chip-billete" (click)="montoRecibido = 20; cdr.detectChanges()">S/ 20</button>
-              <button type="button" class="btn-chip-billete" (click)="montoRecibido = 50; cdr.detectChanges()">S/ 50</button>
+              <button type="button" (click)="montoRecibido = +(totalVenta.toFixed(2)); cdr.detectChanges()">Exacto</button>
+              <button type="button" *ngFor="let billete of [10, 20, 50, 100]" [disabled]="billete < totalVenta"
+                (click)="montoRecibido = billete; cdr.detectChanges()">{{ billete }}</button>
             </div>
-
-            <div class="vuelto-resultado">
-              <span><i class="bi bi-arrow-return-left me-1"></i>Vuelto:</span>
-              <strong>S/ {{ vuelto | number:'1.2-2' }}</strong>
+            <div *ngIf="montoRecibido" class="vuelto-resultado" [class.falta]="faltante > 0">
+              <span>{{ faltante > 0 ? 'Falta' : 'Vuelto' }}</span>
+              <strong>S/ {{ (faltante > 0 ? faltante : vuelto) | number:'1.2-2' }}</strong>
             </div>
           </div>
 
@@ -369,25 +340,36 @@
           </div>
         </div>
 
-        <div *ngIf="tipoPago === 'FIADO'" class="bloque-cobro mt-2">
-          <div class="d-flex align-items-center justify-content-between mb-1">
-            <label class="bloque-titulo mb-0"><i class="bi bi-person-check me-1"></i>VECINO QUE FÍA</label>
-            <button
-              type="button"
-              class="btn-nuevo-vecino-bw"
-              (click)="alternarFormNuevoClienteFiado()"
-            >
+        <div *ngIf="tipoPago === 'FIADO'" class="ct-fiado">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <label class="bloque-titulo mb-0">¿A quién se le fía?</label>
+            <button type="button" class="btn-nuevo-vecino-bw" (click)="alternarFormNuevoClienteFiado()">
               <i class="bi" [ngClass]="mostrarFormNuevoClienteFiado ? 'bi-x-lg' : 'bi-person-plus'"></i>
-              <span class="ms-1">{{ mostrarFormNuevoClienteFiado ? 'Cerrar' : 'Nuevo vecino' }}</span>
+              <span class="ms-1">{{ mostrarFormNuevoClienteFiado ? 'Cerrar' : 'Nuevo' }}</span>
             </button>
           </div>
 
-          <select class="form-select form-select-sm inv-select-sm" [(ngModel)]="clienteSeleccionadoId">
-            <option [ngValue]="null">-- Elige un cliente de fiado --</option>
-            <option *ngFor="let c of clientes; trackBy: trackById" [ngValue]="c.id">
-              {{ c.nombre }} (Saldo: S/ {{ (c.saldoActual ?? 0) | number:'1.2-2' }})
-            </option>
-          </select>
+          <div class="cli-desplegable">
+            <button type="button" class="cli-boton" aria-haspopup="true" [attr.aria-expanded]="listaClientesAbierta" (click)="alternarListaClientes(listaClientes)">
+              <i class="bi bi-person" aria-hidden="true"></i>
+              <span>{{ clienteFiadoElegido?.nombre || 'Elige un cliente' }}</span>
+              <i class="bi" [ngClass]="listaClientesAbierta ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
+            </button>
+            <div *ngIf="listaClientesAbierta" class="cli-fondo" (click)="listaClientesAbierta = false"></div>
+            <div #listaClientes class="cli-lista" [hidden]="!listaClientesAbierta">
+              <p *ngIf="clientes.length === 0" class="cli-vacia">Aún no hay clientes. Toca "Nuevo" para agregar uno.</p>
+              <button type="button" class="cli-opcion" *ngFor="let c of clientes; trackBy: trackById"
+                [class.elegida]="c.id === clienteSeleccionadoId" (click)="elegirCliente(c.id)">
+                <span>{{ c.nombre }}</span>
+                <small *ngIf="(c.saldoActual ?? 0) > 0">Debe S/ {{ c.saldoActual | number:'1.2-2' }}</small>
+              </button>
+            </div>
+          </div>
+
+          <div *ngIf="clienteFiadoElegido as c" class="ct-saldo">
+            <span>Debe S/ {{ (c.saldoActual ?? 0) | number:'1.2-2' }}</span>
+            <strong>Quedará en S/ {{ +(c.saldoActual ?? 0) + totalVenta | number:'1.2-2' }}</strong>
+          </div>
 
           <div *ngIf="mostrarFormNuevoClienteFiado" class="nuevo-vecino-box mt-2">
             <div class="d-flex align-items-center gap-2 mb-2">
@@ -445,17 +427,25 @@
           </div>
         </div>
 
+      </ng-container>
+      </div>
+
+      <div *ngIf="carrito.length > 0" class="carrito-pie">
+        <div class="carrito-total">
+          <span>Total</span>
+          <strong>S/ {{ totalVenta | number:'1.2-2' }}</strong>
+        </div>
         <button
           type="button"
-          class="btn-confirmar-bw w-100 py-2 mt-3"
+          class="btn-confirmar-bw"
           [class.btn-fiado-aviso]="tipoPago === 'FIADO'"
           [disabled]="guardando"
           (click)="confirmarVenta()"
         >
           <i class="bi me-1" [ngClass]="tipoPago === 'FIADO' ? 'bi-journal-check' : 'bi-check2-circle'"></i>
-          {{ guardando ? 'Registrando...' : (tipoPago === 'FIADO' ? 'REGISTRAR FIADO' : 'COBRAR VENTA') }}
+          {{ guardando ? 'Registrando...' : (tipoPago === 'FIADO' ? 'Registrar fiado' : 'Cobrar venta') }}
         </button>
-      </ng-container>
+      </div>
     </div>
   </div>
 

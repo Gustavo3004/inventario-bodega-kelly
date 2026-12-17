@@ -23,56 +23,17 @@ export class Inicio {
   private authService = inject(AuthService);
 
   private readonly todosLosAccesos: AccesoInicio[] = [
-    {
-      titulo: 'Compras mayoristas',
-      descripcion: 'Gasto, boletas, ganancia y pérdida',
-      ruta: '/comprasmayoristas',
-      icono: 'bi-truck',
-      soloAdmin: true,
-      principal: true
-    },
-    {
-      titulo: 'Fiados',
-      descripcion: 'Personas fiadas, deudas y pagos',
-      ruta: '/fiados',
-      icono: 'bi-journal-bookmark',
-      principal: true
-    },
-    {
-      titulo: 'Ganancias y resumen diario',
-      descripcion: 'Gasto, cobros y movimiento del día',
-      ruta: '/resumen',
-      icono: 'bi-graph-up-arrow',
-      principal: true
-    },
-    {
-      titulo: 'Inventario',
-      descripcion: 'Referencia de productos y precios',
-      ruta: '/inventario',
-      icono: 'bi-box-seam',
-      principal: true
-    },
-    {
-      titulo: 'Vender productos',
-      descripcion: 'Cobro rápido en efectivo, Yape o fiado',
-      ruta: '/vender',
-      icono: 'bi-cart-check'
-    },
-    {
-      titulo: 'Trazabilidad',
-      descripcion: 'Usuario y rol por venta y fiado',
-      ruta: '/trazabilidad',
-      icono: 'bi-shield-check',
-      soloAdmin: true
-    },
-    {
-      titulo: 'Gestionar usuarios',
-      descripcion: 'Crear cuentas y asignar roles',
-      ruta: '/usuarios',
-      icono: 'bi-person-plus',
-      soloAdmin: true
-    }
+    { titulo: 'Fiados', descripcion: 'Quién debe, fiar y cobrar', ruta: '/fiados', icono: 'bi-journal-bookmark', principal: true },
+    { titulo: 'Compras a proveedores', descripcion: 'Boletas, gasto y precios', ruta: '/comprasmayoristas', icono: 'bi-truck', soloAdmin: true, principal: true },
+    { titulo: 'Resumen', descripcion: 'Deudas y movimiento del día', ruta: '/resumen', icono: 'bi-bar-chart-line' },
+    { titulo: 'Precios e inventario', descripcion: 'Busca cuánto cuesta', ruta: '/inventario', icono: 'bi-box-seam' },
+    { titulo: 'Vender', descripcion: 'Opcional: cobro en caja', ruta: '/vender', icono: 'bi-cart3' },
+    { titulo: 'Trazabilidad', descripcion: 'Quién registró cada cosa', ruta: '/trazabilidad', icono: 'bi-shield-check', soloAdmin: true },
+    { titulo: 'Usuarios', descripcion: 'Cuentas y roles', ruta: '/usuarios', icono: 'bi-person-plus', soloAdmin: true }
   ];
+
+  // Si queda una tarjeta chica sola en la última fila, va al medio.
+  centrarUltimo = computed(() => this.accesos().filter((a) => !a.principal).length % 2 === 1);
 
   accesos = computed(() => {
     const esAdmin = this.authService.esAdmin();

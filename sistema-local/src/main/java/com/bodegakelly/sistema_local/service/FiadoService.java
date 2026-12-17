@@ -11,8 +11,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -45,6 +48,44 @@ public class FiadoService {
     @Transactional(readOnly = true)
     public List<ClienteFiado> listarClientesActivos() {
         return clienteFiadoRepo.findByActivoTrueOrderBySaldoActualDesc();
+    }
+
+    /**
+     * Fecha desde la que cada deudor no paga: su último abono o, si no ha abonado
+     * desde que empezó la deuda actual, el primer fiado de esa deuda.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, LocalDateTime> sinPagarDesde() {
+        Map<Long, BigDecimal> saldos = new HashMap<>();
+        Map<Long, LocalDateTime> desde = new HashMap<>();
+        for (Object[] fila : movimientoFiadoRepo.movimientosDeDeudores()) {
+            Long cliente = (Long) fila[0];
+            boolean abono = fila[1] == MovimientoFiado.TipoMovimiento.ABONO;
+            BigDecimal monto = (BigDecimal) fila[2];
+            LocalDateTime fecha = (LocalDateTime) fila[3];
+            BigDecimal saldo = saldos.merge(cliente, abono ? monto.negate() : monto, BigDecimal::add);
+            if (saldo.signum() <= 0) {
+                desde.remove(cliente);
+            } else if (abono) {
+                desde.put(cliente, fecha);
+            } else {
+                desde.putIfAbsent(cliente, fecha);
+            }
+        }
+        return desde;
+    }
+
+    public record MovimientoDelDia(Long id, String tipo, BigDecimal monto, String nota, String cliente, LocalDateTime fecha) {}
+
+    @Transactional(readOnly = true)
+    public List<MovimientoDelDia> movimientosDeHoy() {
+        LocalDateTime inicio = LocalDate.now().atStartOfDay();
+        return movimientoFiadoRepo
+                .findByFechaMovimientoBetweenOrderByFechaMovimientoDesc(inicio, inicio.plusDays(1).minusNanos(1))
+                .stream()
+                .map(m -> new MovimientoDelDia(m.getId(), m.getTipoMovimiento().name(), m.getMonto(), m.getNota(),
+                        m.getCliente().getNombre(), m.getFechaMovimiento()))
+                .toList();
     }
 
     @Transactional
@@ -117,11 +158,11 @@ public class FiadoService {
             throw new IllegalArgumentException("El cliente es obligatorio para registrar el fiado");
         }
 
-        if (dto.getMonto() == null || dto.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("El monto del fiado debe ser mayor a 0");
+        if (dto.getMonto() == null || dto.getMonto().compareTo(new BigDecimal("0.01")) < 0) {
+            throw new IllegalArgumentException("El monto del fiado debe ser de al menos S/ 0.01");
         }
 
-        ClienteFiado cliente = clienteFiadoRepo.findById(dto.getClienteId())
+        ClienteFiado cliente = clienteFiadoRepo.bloquearPorId(dto.getClienteId())
                 .orElseThrow(() -> new IllegalArgumentException("Cliente de fiado no encontrado"));
 
         if (Boolean.FALSE.equals(cliente.getActivo())) {
@@ -160,11 +201,11 @@ public class FiadoService {
             throw new IllegalArgumentException("El cliente es obligatorio para registrar el abono");
         }
 
-        if (dto.getMonto() == null || dto.getMonto().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("El monto del abono debe ser mayor a 0");
+        if (dto.getMonto() == null || dto.getMonto().compareTo(new BigDecimal("0.01")) < 0) {
+            throw new IllegalArgumentException("El monto del abono debe ser de al menos S/ 0.01");
         }
 
-        ClienteFiado cliente = clienteFiadoRepo.findById(dto.getClienteId())
+        ClienteFiado cliente = clienteFiadoRepo.bloquearPorId(dto.getClienteId())
                 .orElseThrow(() -> new IllegalArgumentException("Cliente de fiado no encontrado"));
 
         if (Boolean.FALSE.equals(cliente.getActivo())) {
@@ -204,7 +245,9 @@ public class FiadoService {
         MovimientoFiado mov = movimientoFiadoRepo.findById(movimientoId)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento de fiado no encontrado"));
 
-        ClienteFiado cliente = mov.getCliente();
+        ClienteFiado cliente = mov.getCliente() != null
+                ? clienteFiadoRepo.bloquearPorId(mov.getCliente().getId()).orElse(null)
+                : null;
         if (cliente != null && mov.getMonto() != null) {
             BigDecimal saldoActual = cliente.getSaldoActual() != null ? cliente.getSaldoActual() : BigDecimal.ZERO;
             BigDecimal monto = mov.getMonto();

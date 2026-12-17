@@ -10,6 +10,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 public class SistemaLocalApplication {
 
     public static void main(String[] args) {
+        // "Hoy" es el día en Perú aunque el servidor esté en UTC.
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Lima"));
         SpringApplication.run(SistemaLocalApplication.class, args);
     }
 }

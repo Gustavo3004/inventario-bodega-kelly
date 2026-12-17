@@ -32,6 +32,10 @@ export class ProveedorService {
     return this.http.post<Proveedor>(this.apiUrl, payload);
   }
 
+  actualizar(id: number, payload: CrearProveedorRequest): Observable<Proveedor> {
+    return this.http.put<Proveedor>(`${this.apiUrl}/${id}`, payload);
+  }
+
   eliminar(id: number): Observable<void> {
   return this.http.delete<void>(`${this.apiUrl}/${id}`);
   }

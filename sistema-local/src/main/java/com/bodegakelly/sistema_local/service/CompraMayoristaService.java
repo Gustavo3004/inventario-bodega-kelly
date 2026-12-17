@@ -34,6 +34,10 @@ public class CompraMayoristaService {
             throw new IllegalArgumentException("Agrega al menos un producto a la compra.");
         }
 
+        if (req.archivoBoleta() != null && !req.archivoBoleta().isBlank()
+                && !req.archivoBoleta().matches("[0-9a-f-]{36}\\.(jpg|png|webp|pdf)(,[0-9a-f-]{36}\\.(jpg|png|webp|pdf))*")) {
+            throw new IllegalArgumentException("El archivo de la boleta no es válido.");
+        }
         Proveedor proveedor = null;
         String nombreMayorista = req.mayorista() != null ? req.mayorista().trim() : "";
 

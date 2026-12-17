@@ -28,7 +28,7 @@ public class SseService {
 
         try {
             emitter.send(SseEmitter.event().name("conectado").data("ok"));
-        } catch (IOException e) {
+        } catch (IOException | IllegalStateException e) {
             emitters.remove(emitter);
         }
 
@@ -39,7 +39,7 @@ public class SseService {
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name(evento).data("actualizado"));
-            } catch (IOException e) {
+            } catch (IOException | IllegalStateException e) {
                 emitters.remove(emitter);
             }
         }
@@ -50,7 +50,7 @@ public class SseService {
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name("ping").data("keepalive"));
-            } catch (IOException e) {
+            } catch (IOException | IllegalStateException e) {
                 emitters.remove(emitter);
             }
         }

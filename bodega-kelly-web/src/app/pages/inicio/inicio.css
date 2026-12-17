@@ -242,9 +242,12 @@
     color: #ffffff;
   }
 
-  .tile-bw.tile-bw-principal:hover .tile-titulo,
-  .tile-bw.tile-bw-principal:hover .tile-sub,
-  .tile-bw.tile-bw-principal:hover .tile-icono-wrap {
-    color: #ffffff;
-  }
 }
+
+/* Lo principal (Fiados y Compras) ocupa todo el ancho */
+.tile-bw.tile-bw-principal { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'icono titulo' 'icono sub'; column-gap: 14px; align-content: center; justify-items: start; min-height: 104px; padding: 16px; background: #111827; color: #fff; text-align: left; }
+.tile-bw-principal .tile-icono-wrap { grid-area: icono; margin: 0; align-self: center; color: #111827; }
+.tile-bw-principal .tile-titulo { grid-area: titulo; align-self: end; margin: 0; font-size: 1.25rem; }
+.tile-bw-principal .tile-sub { grid-area: sub; align-self: start; color: #d1d5db; }
+.tile-bw.tile-bw-principal:active { background: #1f2937; color: #fff; }
+.tile-bw:not(.tile-bw-principal) { background: #fff; }

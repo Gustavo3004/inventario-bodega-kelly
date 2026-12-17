@@ -77,7 +77,7 @@ public class BodegaService {
             if (request.getClienteFiadoId() == null) {
                 throw new IllegalArgumentException("Debe seleccionar un cliente para registrar un fiado.");
             }
-            cliente = clienteFiadoRepo.findById(request.getClienteFiadoId())
+            cliente = clienteFiadoRepo.bloquearPorId(request.getClienteFiadoId())
                     .orElseThrow(() -> new IllegalArgumentException("Cliente de fiado no encontrado."));
             if (Boolean.FALSE.equals(cliente.getActivo())) {
                 throw new IllegalArgumentException("El cliente seleccionado está inactivo.");
@@ -102,6 +102,9 @@ public class BodegaService {
                 throw new IllegalArgumentException("La cantidad debe ser mayor a 0 para: " + producto.getNombre());
             }
 
+            if (item.getPrecioUnitario() != null && item.getPrecioUnitario().signum() < 0) {
+                throw new IllegalArgumentException("El precio no puede ser negativo: " + producto.getNombre());
+            }
             BigDecimal stockActual = safeBigDecimal(producto.getStockActual());
             if (stockActual.compareTo(cantidad) < 0) {
                 throw new IllegalArgumentException(

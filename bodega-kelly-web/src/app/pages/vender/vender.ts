@@ -139,6 +139,8 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   cerrarCarrito(): void {
+    this.listaClientesAbierta = false;
+    this.confirmarVaciado = false;
     this.qrAmpliado = false;
     this.carritoAbierto = false;
     this.desbloquearScrollFondo();
@@ -545,15 +547,9 @@ export class Vender implements OnInit, OnDestroy {
 
     const carpeta = this.obtenerSubcarpetaProducto(prod);
     if (carpeta) {
-      rutas.push(`/productos/${carpeta}/${slug}.png`);
-      rutas.push(`/productos/${carpeta}/${slug}.jpg`);
-      rutas.push(`/productos/${carpeta}/${slug}.jpeg`);
       rutas.push(`/productos/${carpeta}/${slug}.webp`);
     }
 
-    rutas.push(`/productos/${slug}.png`);
-    rutas.push(`/productos/${slug}.jpg`);
-    rutas.push(`/productos/${slug}.jpeg`);
     rutas.push(`/productos/${slug}.webp`);
 
     return Array.from(new Set(rutas));
@@ -609,7 +605,43 @@ export class Vender implements OnInit, OnDestroy {
     return '';
   }
 
-  get productosFiltrados() {
+  // Dibujar los ~2400 productos a la vez congelaba el celular: se muestran por páginas.
+  private readonly porPagina = 24;
+  pagina = 1;
+  private cacheFiltro: { clave: unknown[]; lista: any[] } | null = null;
+
+  get productosFiltrados(): any[] {
+    const clave = [this.productos, this.categorias, this.busqueda, this.categoriaSeleccionadaId,
+      this.subcategoriaSeleccionadaId, this.marcaSeleccionada];
+    if (!this.cacheFiltro || clave.some((v, i) => v !== this.cacheFiltro!.clave[i])) {
+      // Si cambia la búsqueda o un filtro, se vuelve a la primera tanda.
+      if (this.cacheFiltro && clave.some((v, i) => i > 1 && v !== this.cacheFiltro!.clave[i])) {
+        this.pagina = 1;
+      }
+      this.cacheFiltro = { clave, lista: this.filtrarProductos() };
+    }
+    return this.cacheFiltro.lista;
+  }
+
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.productosFiltrados.length / this.porPagina));
+  }
+
+  get productosVisibles(): any[] {
+    const lista = this.productosFiltrados;
+    // Si el catálogo se achica (p. ej. tras una actualización), no quedar en una página vacía.
+    if (this.pagina > this.totalPaginas) this.pagina = this.totalPaginas;
+    const inicio = (this.pagina - 1) * this.porPagina;
+    return lista.slice(inicio, inicio + this.porPagina);
+  }
+
+  irAPagina(pagina: number, ancla: HTMLElement): void {
+    this.pagina = Math.min(Math.max(1, pagina), this.totalPaginas);
+    this.cdr.detectChanges();
+    ancla.scrollIntoView({ block: 'start' });
+  }
+
+  private filtrarProductos(): any[] {
     const textoNormalizado = this.normalizarTexto(this.busqueda);
     const palabrasBusqueda = textoNormalizado ? textoNormalizado.split(/\s+/) : [];
 
@@ -665,14 +697,6 @@ export class Vender implements OnInit, OnDestroy {
   obtenerFormato(prod: any): string {
     const matchFormato = (prod.nombre || '').match(/(\d+[\.,]?\d*\s*(ml|l|g|kg))/i);
     return matchFormato ? matchFormato[0].toUpperCase() : (prod.unidadMedida || 'UN');
-  }
-
-  obtenerClaseStock(stock: any): string {
-    const cantidad = Number(stock ?? 0);
-    if (cantidad <= 0) return 'stock-cero';
-    if (cantidad <= 5) return 'stock-bajo';
-    if (cantidad <= 20) return 'stock-medio';
-    return 'stock-alto';
   }
 
   cantidadEnCarrito(productoId: number): number {
@@ -762,6 +786,46 @@ export class Vender implements OnInit, OnDestroy {
 
   get totalVenta(): number {
     return this.carrito.reduce((sum, item) => sum + item.cantidad * item.precioUnitario, 0);
+  }
+
+  get faltante(): number {
+    const falta = Math.round((this.totalVenta - Number(this.montoRecibido ?? 0)) * 100) / 100;
+    return falta > 0 ? falta : 0;
+  }
+
+  listaClientesAbierta = false;
+
+  alternarListaClientes(lista: HTMLElement): void {
+    this.listaClientesAbierta = !this.listaClientesAbierta;
+    this.cdr.detectChanges();
+    // La lista flota sobre el carrito: se asegura que quede a la vista.
+    if (this.listaClientesAbierta) lista.scrollIntoView({ block: 'nearest' });
+  }
+
+  elegirCliente(id: number): void {
+    this.clienteSeleccionadoId = id;
+    this.listaClientesAbierta = false;
+    this.cdr.detectChanges();
+  }
+
+  get clienteFiadoElegido(): ClienteFiado | undefined {
+    return this.clientes.find(c => c.id === this.clienteSeleccionadoId);
+  }
+
+  // Vaciar pide dos toques, para no perder el carrito por accidente.
+  confirmarVaciado = false;
+
+  vaciarCarrito(): void {
+    if (!this.confirmarVaciado) {
+      this.confirmarVaciado = true;
+      this.cdr.detectChanges();
+      return;
+    }
+    this.confirmarVaciado = false;
+    this.carrito = [];
+    this.montoRecibido = null;
+    this.cerrarCarrito();
+    this.sincronizarCarrito();
   }
 
   get vuelto(): number {

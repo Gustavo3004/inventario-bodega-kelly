@@ -1,153 +1,69 @@
-import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { Subscription, merge, debounceTime } from 'rxjs';
+import { AuthService } from '../../services/auth.service';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 
 @Component({
   selector: 'app-resumen',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   templateUrl: './resumen.html',
   styleUrl: './resumen.css'
 })
 export class Resumen implements OnInit, OnDestroy {
   private api = inject(BodegaApiService);
+  private auth = inject(AuthService);
   private tiempoReal = inject(TiempoRealService);
-  public cdr = inject(ChangeDetectorRef);
   private sseSub?: Subscription;
 
-  resumen: any = {
-    ventasHoy: 0,
-    gananciaNetaHoy: 0,
-    totalFiadosPorCobrar: 0,
-    cantidadProductosStockBajo: 0
-  };
-  productosStockBajo: any[] = [];
-  ventasHoy: any[] = [];
-  actualizando: boolean = false;
-  mostrarPopupProveedor: boolean = false;
+  readonly esAdmin = this.auth.esAdmin();
 
-  private intervaloActualizacion: ReturnType<typeof setInterval> | null = null;
-  private cicloCargaActual = 0;
+  porCobrar = signal<number | null>(null);
+  movimientos = signal<any[] | null>(null);
+  compras = signal<any[] | null>(null);
+  error = signal(false);
+
+  fiadoHoy = computed(() => this.sumar(this.movimientos(), m => m.tipo === 'CARGO'));
+  cobradoHoy = computed(() => this.sumar(this.movimientos(), m => m.tipo === 'ABONO'));
+
+  comprasDelMes = computed(() => {
+    const hoy = new Date();
+    const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
+    const delMes = this.compras()?.filter(c => String(c.fechaCompra ?? '').startsWith(mes)) ?? [];
+    return {
+      cantidad: delMes.length,
+      total: delMes.reduce((suma, c) => suma + Number(c.totalCompra ?? 0), 0)
+    };
+  });
 
   ngOnInit(): void {
     this.cargarDatos();
-
-    this.sseSub = merge(
-      this.tiempoReal.escuchar('ventas'),
-      this.tiempoReal.escuchar('productos'),
-      this.tiempoReal.escuchar('fiados'),
-      this.tiempoReal.escuchar('compras')
-    )
+    this.sseSub = merge(this.tiempoReal.escuchar('fiados'), this.tiempoReal.escuchar('ventas'), this.tiempoReal.escuchar('compras'))
       .pipe(debounceTime(250))
-      .subscribe(() => {
-        if (!this.actualizando && !this.mostrarPopupProveedor) {
-          this.cargarDatos();
-        }
-      });
-
-    this.intervaloActualizacion = setInterval(() => {
-      if (!this.actualizando && !this.mostrarPopupProveedor) {
-        this.cargarDatos();
-      }
-    }, 10000);
+      .subscribe(() => this.cargarDatos());
   }
 
   ngOnDestroy(): void {
     this.sseSub?.unsubscribe();
-    if (this.intervaloActualizacion) {
-      clearInterval(this.intervaloActualizacion);
-      this.intervaloActualizacion = null;
-    }
-  }
-
-  trackByVentaId(_index: number, item: any): any {
-    return item?.id ?? _index;
-  }
-
-  trackByProductoBajoId(_index: number, item: any): any {
-    return item?.id ?? _index;
-  }
-
-  obtenerClaseStock(stock: any): string {
-    const cantidad = Number(stock ?? 0);
-    if (cantidad <= 0) return 'stock-cero';
-    if (cantidad <= 5) return 'stock-bajo';
-    if (cantidad <= 20) return 'stock-medio';
-    return 'stock-alto';
-  }
-
-  obtenerIconoStock(stock: any): string {
-    const cantidad = Number(stock ?? 0);
-    if (cantidad <= 0) return 'bi-x-circle-fill';
-    if (cantidad <= 5) return 'bi-exclamation-triangle-fill';
-    return 'bi-box2-fill';
-  }
-
-  formatearMetodo(metodo: string): string {
-    if (!metodo) return 'CONTADO';
-    if (metodo === 'YAPE_PLIN' || metodo === 'YAPE') return 'Yape / Plin';
-    if (metodo === 'EFECTIVO') return 'Efectivo';
-    if (metodo === 'FIADO') return 'Fiado';
-    return metodo;
-  }
-
-  obtenerIconoMetodo(metodo: string): string {
-    if (metodo === 'YAPE_PLIN' || metodo === 'YAPE') return 'bi-phone-vibrate-fill';
-    if (metodo === 'EFECTIVO') return 'bi-cash-coin';
-    if (metodo === 'FIADO') return 'bi-journal-bookmark-fill';
-    return 'bi-check-circle-fill';
   }
 
   cargarDatos(): void {
-    const ciclo = ++this.cicloCargaActual;
-    this.actualizando = true;
-    this.cdr.detectChanges();
-
-    let pendientes = 3;
-    const alTerminar = () => {
-      if (ciclo !== this.cicloCargaActual) return;
-      pendientes -= 1;
-      if (pendientes <= 0) {
-        this.actualizando = false;
-      }
-      this.cdr.detectChanges();
-    };
-
+    this.error.set(false);
+    const fallo = () => this.error.set(true);
     this.api.obtenerResumenHoy().subscribe({
-      next: (data) => {
-        if (ciclo === this.cicloCargaActual && data) {
-          this.resumen = {
-            ventasHoy: Number(data.ventasHoy ?? 0),
-            gananciaNetaHoy: Number(data.gananciaNetaHoy ?? 0),
-            totalFiadosPorCobrar: Number(data.totalFiadosPorCobrar ?? 0),
-            cantidadProductosStockBajo: Number(data.cantidadProductosStockBajo ?? 0)
-          };
-        }
-        alTerminar();
-      },
-      error: () => alTerminar()
+      next: r => this.porCobrar.set(Number(r?.totalFiadosPorCobrar ?? 0)),
+      error: fallo
     });
+    this.api.listarMovimientosHoy().subscribe({ next: m => this.movimientos.set(m ?? []), error: fallo });
+    if (this.esAdmin) {
+      this.api.listarComprasMayoristas().subscribe({ next: c => this.compras.set(c ?? []), error: fallo });
+    }
+  }
 
-    this.api.listarStockBajo().subscribe({
-      next: (data) => {
-        if (ciclo === this.cicloCargaActual) {
-          this.productosStockBajo = Array.isArray(data) ? data : [];
-        }
-        alTerminar();
-      },
-      error: () => alTerminar()
-    });
-
-    this.api.listarVentasHoy().subscribe({
-      next: (data) => {
-        if (ciclo === this.cicloCargaActual) {
-          this.ventasHoy = Array.isArray(data) ? data : [];
-        }
-        alTerminar();
-      },
-      error: () => alTerminar()
-    });
+  private sumar(lista: any[] | null, filtro: (m: any) => boolean): number {
+    return (lista ?? []).filter(filtro).reduce((suma, m) => suma + Number(m.monto ?? 0), 0);
   }
 }

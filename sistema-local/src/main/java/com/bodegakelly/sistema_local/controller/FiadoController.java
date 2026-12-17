@@ -9,7 +9,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/fiados")
@@ -22,6 +24,17 @@ public class FiadoController {
     @GetMapping("/clientes")
     public List<ClienteFiado> listarClientes() {
         return fiadoService.listarClientesActivos();
+    }
+
+    // Por cliente con deuda: desde cuándo no paga.
+    @GetMapping("/sin-pagar-desde")
+    public Map<Long, LocalDateTime> sinPagarDesde() {
+        return fiadoService.sinPagarDesde();
+    }
+
+    @GetMapping("/hoy")
+    public List<FiadoService.MovimientoDelDia> movimientosDeHoy() {
+        return fiadoService.movimientosDeHoy();
     }
 
     @PostMapping("/clientes")

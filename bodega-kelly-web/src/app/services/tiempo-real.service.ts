@@ -1,16 +1,19 @@
 import { Injectable, NgZone, OnDestroy, inject } from '@angular/core';
 import { Observable, Subject, filter } from 'rxjs';
 import { environment } from '../environments/environment';
+import { AuthService } from './auth.service';
 
 @Injectable({
   providedIn: 'root'
 })
 export class TiempoRealService implements OnDestroy {
   private zone = inject(NgZone);
+  private auth = inject(AuthService);
   private eventSource: EventSource | null = null;
   private eventos$ = new Subject<string>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private destruido = false;
+  private conectando = false;
 
   private readonly onVisibilityChange = () => {
     if (
@@ -60,8 +63,8 @@ export class TiempoRealService implements OnDestroy {
     }
   }
 
-  private conectar(): void {
-    if (this.destruido || typeof window === 'undefined' || typeof EventSource === 'undefined') {
+  private async conectar(): Promise<void> {
+    if (this.destruido || this.conectando || typeof window === 'undefined' || typeof EventSource === 'undefined') {
       return;
     }
 
@@ -70,8 +73,17 @@ export class TiempoRealService implements OnDestroy {
       this.eventSource = null;
     }
 
+    this.conectando = true;
     const url = this.resolverStreamUrl();
-    const source = new EventSource(url);
+    const pase = await this.pedirPase(url);
+    this.conectando = false;
+    if (this.destruido) return;
+    if (!pase) {
+      this.reintentar();
+      return;
+    }
+
+    const source = new EventSource(`${url}?ticket=${encodeURIComponent(pase)}`);
     this.eventSource = source;
 
     const canales = ['usuarios', 'ventas', 'productos', 'fiados', 'compras'];
@@ -86,16 +98,33 @@ export class TiempoRealService implements OnDestroy {
     };
 
     source.onerror = () => {
-      if (this.destruido || this.reconnectTimer) {
-        return;
-      }
       this.eventSource?.close();
       this.eventSource = null;
-      this.reconnectTimer = setTimeout(() => {
-        this.reconnectTimer = null;
-        this.conectar();
-      }, 3000);
+      this.reintentar();
     };
+  }
+
+  // El pase se pide con la sesión iniciada; sin sesión no hay avisos.
+  private async pedirPase(urlStream: string): Promise<string | null> {
+    const token = this.auth.obtenerToken();
+    if (!token) return null;
+    try {
+      const res = await fetch(urlStream.replace(/stream$/, 'ticket'), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return res.ok ? (await res.json()).ticket : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private reintentar(): void {
+    if (this.destruido || this.reconnectTimer) return;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.conectar();
+    }, 3000);
   }
 
   escuchar(canal: string): Observable<string> {

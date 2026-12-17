@@ -31,6 +31,27 @@ export class Inventario implements OnInit, OnDestroy {
 
   filtroTexto: string = '';
   categoriaFiltroId: number | null = null;
+  categoriaAbierta = false;
+
+  get nombreCategoriaFiltro(): string {
+    const elegida = this.categorias.find(cat => Number(cat.id) === Number(this.categoriaFiltroId));
+    return elegida?.nombre ?? 'Todas las categorías';
+  }
+
+  elegirCategoria(id: number | null | undefined): void {
+    this.categoriaFiltroId = id ?? null;
+    this.filtroTexto = '';
+    this.categoriaAbierta = false;
+  }
+
+  // Al escribir se busca en todo el catálogo, no solo en la categoría elegida.
+  alBuscar(): void {
+    if (this.filtroTexto.trim()) {
+      this.categoriaFiltroId = null;
+    }
+    this.categoriaAbierta = false;
+    this.cdr.detectChanges();
+  }
 
   modalNuevoAbierto: boolean = false;
   guardandoNuevo: boolean = false;
@@ -198,7 +219,43 @@ export class Inventario implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
+  // Por páginas: dibujar miles de filas a la vez congela el celular.
+  private readonly porPagina = 25;
+  pagina = 1;
+  private filtroAnterior = '';
+  private cacheFiltro: { productos: any[]; filtro: string; lista: any[] } | null = null;
+
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.productosFiltrados.length / this.porPagina));
+  }
+
+  get productosVisibles(): any[] {
+    const lista = this.productosFiltrados;
+    if (this.pagina > this.totalPaginas) this.pagina = this.totalPaginas;
+    const inicio = (this.pagina - 1) * this.porPagina;
+    return lista.slice(inicio, inicio + this.porPagina);
+  }
+
+  irAPagina(pagina: number, ancla: HTMLElement): void {
+    this.pagina = Math.min(Math.max(1, pagina), this.totalPaginas);
+    this.cdr.detectChanges();
+    ancla.scrollIntoView({ block: 'start' });
+  }
+
   get productosFiltrados(): any[] {
+    const filtro = `${this.filtroTexto}|${this.categoriaFiltroId}`;
+    if (filtro !== this.filtroAnterior) {
+      this.filtroAnterior = filtro;
+      this.pagina = 1;
+    }
+    const c = this.cacheFiltro;
+    if (!c || c.productos !== this.productos || c.filtro !== filtro) {
+      this.cacheFiltro = { productos: this.productos, filtro, lista: this.filtrar() };
+    }
+    return this.cacheFiltro!.lista;
+  }
+
+  private filtrar(): any[] {
     const texto = (this.filtroTexto || '').trim().toLowerCase();
     return this.productos.filter(p => {
       const coincideTexto =
