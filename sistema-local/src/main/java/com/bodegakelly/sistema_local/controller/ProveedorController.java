@@ -3,6 +3,7 @@ package com.bodegakelly.sistema_local.controller;
 import com.bodegakelly.sistema_local.model.Proveedor;
 import com.bodegakelly.sistema_local.service.ProveedorService;
 import com.bodegakelly.sistema_local.service.SseService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,16 +25,24 @@ public class ProveedorController {
     }
 
     @PostMapping
-    public ResponseEntity<Proveedor> crear(@RequestBody Proveedor request) {
-        Proveedor creado = proveedorService.crear(request);
-        sseService.notificar("compras");
-        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    public ResponseEntity<?> crear(@Valid @RequestBody Proveedor request) {
+        try {
+            Proveedor creado = proveedorService.crear(request);
+            sseService.notificar("compras");
+            return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        proveedorService.eliminar(id);
-        sseService.notificar("compras");
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<?> eliminar(@PathVariable Long id) {
+        try {
+            proveedorService.eliminar(id);
+            sseService.notificar("compras");
+            return ResponseEntity.noContent().build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 }

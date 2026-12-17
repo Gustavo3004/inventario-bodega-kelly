@@ -37,6 +37,7 @@ public class VentaController {
         );
     }
 
+    
     @PostMapping
     public ResponseEntity<?> registrarVenta(@RequestBody VentaRequestDTO request) {
         try {

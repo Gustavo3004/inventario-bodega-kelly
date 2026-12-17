@@ -157,7 +157,16 @@
 .tabla-card thead th:first-child,
 .tabla-card tbody td:first-child {
   padding-left: 10px;
+  padding-right: 8px;
   text-align: left;
+  white-space: normal;
+}
+
+.producto-nombre {
+  white-space: normal;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  line-height: 1.25;
 }
 
 .tabla-card thead th:last-child,
@@ -280,6 +289,11 @@
   .tabla-card thead th,
   .tabla-card tbody td {
     padding: 8px 10px;
+  }
+
+  .tabla-card tbody td:first-child {
+    min-width: 180px;
+    max-width: 220px;
   }
 }
 
@@ -510,7 +524,7 @@
 
 @media (max-width: 575.98px) {
   .modal-card-custom {
-    padding: 16px 14px;
+    padding: 16px 14px; 
     border-radius: 18px;
   }
 

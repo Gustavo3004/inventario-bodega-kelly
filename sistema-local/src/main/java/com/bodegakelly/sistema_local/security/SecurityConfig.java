@@ -1,6 +1,7 @@
 package com.bodegakelly.sistema_local.security;
 
 import com.bodegakelly.sistema_local.repository.UsuarioRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -34,7 +35,7 @@ public class SecurityConfig {
 
     private final UsuarioRepository usuarioRepository;
 
-    @Value("${app.cors.allowed-origins:http://localhost:4200,http://127.0.0.1:4200}")
+    @Value("${app.cors.allowed-origins:http://localhost:4200,[http://127.0.0.1:4200](http://127.0.0.1:4200)}")
     private String allowedOriginsRaw;
 
     @Bean
@@ -90,8 +91,16 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").hasRole("SUPERADMIN")
 
                         .requestMatchers("/api/trazabilidad/**").hasAnyRole("SUPERADMIN", "ADMIN")
-                        .requestMatchers("/api/ventas/**", "/api/fiados/**")
+                        .requestMatchers(HttpMethod.GET, "/api/ventas/**", "/api/fiados/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
+                        .requestMatchers(HttpMethod.POST, "/api/ventas/**", "/api/fiados/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/ventas/**", "/api/fiados/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/ventas/**", "/api/fiados/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/ventas/**", "/api/fiados/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/productos/**", "/api/categorias/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
                         .requestMatchers(HttpMethod.POST, "/api/productos/**", "/api/categorias/**")
@@ -101,6 +110,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/productos/**", "/api/categorias/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/productos/**", "/api/categorias/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/compras-mayoristas/leer-boleta")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/compras-mayoristas/**", "/api/proveedores/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
+                        .requestMatchers("/api/compras-mayoristas/**", "/api/proveedores/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN")
 
                         .anyRequest().authenticated()
@@ -127,5 +142,10 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
         return source;
+    }
+
+    @Bean
+    public ObjectMapper objectMapper() {
+        return new ObjectMapper();
     }
 }

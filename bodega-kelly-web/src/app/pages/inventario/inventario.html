@@ -60,7 +60,7 @@
         <tbody>
           <tr *ngFor="let p of productosFiltrados; trackBy: trackByProductoId">
             <td>
-              <div class="fw-bold text-dark text-nowrap">{{ p.nombre }}</div>
+              <div class="fw-bold text-dark producto-nombre">{{ p.nombre }}</div>
               <small class="text-muted d-block text-nowrap" *ngIf="p.codigoBarras">{{ p.codigoBarras }}</small>
             </td>
             <td class="text-center text-nowrap">
