@@ -49,6 +49,10 @@ public class ProductoController {
 
     @PostMapping
     public ResponseEntity<Producto> crear(@RequestBody Producto producto) {
+        if (hayNegativos(producto.getPrecioVentaActual(), producto.getCostoCompraActual(),
+                producto.getCostoPaquete(), producto.getStockActual(), producto.getStockMinimo())) {
+            return ResponseEntity.badRequest().build();
+        }
         producto.setId(null);
         if (producto.getActivo() == null) {
             producto.setActivo(true);
@@ -61,6 +65,10 @@ public class ProductoController {
 
     @PutMapping("/{id}")
     public ResponseEntity<Producto> actualizar(@PathVariable Long id, @RequestBody Producto detalles) {
+        if (hayNegativos(detalles.getPrecioVentaActual(), detalles.getCostoCompraActual(),
+                detalles.getCostoPaquete(), detalles.getStockActual(), detalles.getStockMinimo())) {
+            return ResponseEntity.badRequest().build();
+        }
         return productoRepository.findById(id).map(producto -> {
             if (detalles.getNombre() != null && !detalles.getNombre().isBlank()) {
                 producto.setNombre(detalles.getNombre().trim());
@@ -103,6 +111,9 @@ public class ProductoController {
     public ResponseEntity<Producto> actualizarPrecioYStock(
             @PathVariable Long id,
             @RequestBody Map<String, BigDecimal> datos) {
+        if (hayNegativos(datos.values().toArray(BigDecimal[]::new))) {
+            return ResponseEntity.badRequest().build();
+        }
         return productoRepository.findById(id).map(producto -> {
             if (datos.containsKey("precioVentaActual") && datos.get("precioVentaActual") != null) {
                 producto.setPrecioVentaActual(datos.get("precioVentaActual"));
@@ -118,6 +129,13 @@ public class ProductoController {
             sseService.notificar("productos");
             return ResponseEntity.ok(actualizado);
         }).orElse(ResponseEntity.notFound().build());
+    }
+
+    private static boolean hayNegativos(BigDecimal... valores) {
+        for (BigDecimal valor : valores) {
+            if (valor != null && valor.signum() < 0) return true;
+        }
+        return false;
     }
 
     @DeleteMapping("/{id}")

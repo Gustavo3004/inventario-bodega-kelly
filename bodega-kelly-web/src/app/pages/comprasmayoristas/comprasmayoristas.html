@@ -75,10 +75,10 @@
 
   @if (mostrarModalListaProveedores()) {
     <div class="cm-backdrop" (click)="cerrarModalListaProveedores()">
-      <div class="cm-modal cm-modal-sm" (click)="$event.stopPropagation()">
+      <div class="cm-modal cm-modal-sm cm-provs" (click)="$event.stopPropagation()">
         <div class="cm-modal-top">
-          <h3>Proveedores actuales ({{ proveedores().length }})</h3>
-          <button type="button" class="btn-close-x" (click)="cerrarModalListaProveedores()" title="Cerrar ventana">
+          <h3>Proveedores <small>{{ proveedores().length }} registrados</small></h3>
+          <button type="button" class="btn-close-x" (click)="cerrarModalListaProveedores()" aria-label="Cerrar">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
@@ -87,55 +87,69 @@
           <div class="cm-error">{{ errorListaProvMsg() }}</div>
         }
 
-        <div class="cm-prov-lista">
-          @for (prov of proveedores(); track prov.id) {
-            <div class="cm-prov-row">
-              <div class="cm-prov-info">
-                <div class="cm-prov-nombre">{{ prov.nombre }}</div>
-                @if (prov.telefono || prov.referencia) {
-                  <div class="cm-prov-sub">
-                    @if (prov.telefono) {
-                      <span><i class="bi bi-telephone me-1"></i>{{ prov.telefono }}</span>
-                    }
-                    @if (prov.telefono && prov.referencia) {
-                      <span> · </span>
-                    }
-                    @if (prov.referencia) {
-                      <span>{{ prov.referencia }}</span>
-                    }
+        @if (proveedores().length > 4) {
+          <div class="cm-icono mb-2">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar proveedor o rubro" aria-label="Buscar proveedor"
+              [ngModel]="buscarProveedor()" (ngModelChange)="buscarProveedor.set($event)" />
+          </div>
+        }
+
+        <div class="cm-provs-lista">
+          @for (p of listaProveedores(); track p.prov.id) {
+            <div class="cm-provs-item" [class.abierto]="proveedorAbierto() === p.prov.id">
+              <button type="button" class="cm-provs-cab" (click)="alternarProveedor(p.prov.id)"
+                [attr.aria-expanded]="proveedorAbierto() === p.prov.id">
+                <span class="cm-provs-avatar">{{ p.prov.nombre.charAt(0) }}</span>
+                <span class="cm-provs-texto">
+                  <strong>{{ p.prov.nombre }}</strong>
+                  <small>{{ p.ultima ? 'Última compra: ' + (p.ultima | date: 'dd/MM/yyyy') : 'Sin compras todavía' }}</small>
+                </span>
+                <i class="bi" [class.bi-chevron-down]="proveedorAbierto() !== p.prov.id"
+                  [class.bi-chevron-up]="proveedorAbierto() === p.prov.id"></i>
+              </button>
+
+              @if (proveedorAbierto() === p.prov.id) {
+                <div class="cm-provs-detalle">
+                  @if (p.prov.referencia) {
+                    <div><i class="bi bi-tag"></i>{{ p.prov.referencia }}</div>
+                  }
+                  <div><i class="bi bi-telephone"></i>{{ p.prov.telefono || 'Sin teléfono' }}</div>
+                  <div><i class="bi bi-receipt"></i>{{ p.cantidad }} {{ p.cantidad === 1 ? 'compra' : 'compras' }} · S/ {{ p.total | number: '1.2-2' }}</div>
+
+                  @if (p.telefono) {
+                    <div class="cm-provs-contacto">
+                      <a [href]="'tel:' + p.telefono"><i class="bi bi-telephone-fill"></i>Llamar</a>
+                      <a [href]="'https://wa.me/' + p.whatsapp" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp"></i>WhatsApp</a>
+                    </div>
+                  }
+
+                  <div class="cm-provs-acciones">
+                    <button type="button" class="cm-provs-compra" (click)="usarProveedorEnCompra(p.prov)">
+                      <i class="bi bi-cart-plus"></i>Nueva compra
+                    </button>
+                    <button type="button" class="cm-provs-editar" aria-label="Editar proveedor" (click)="editarProveedor(p.prov)">
+                      <i class="bi bi-pencil-square"></i>
+                    </button>
+                    <button type="button" class="cm-provs-borrar" aria-label="Eliminar proveedor"
+                      (click)="pedirConfirmarEliminarProveedor(p.prov)">
+                      <i class="bi bi-trash3"></i>
+                    </button>
                   </div>
-                }
-              </div>
-              <div class="cm-prov-acciones">
-                <button
-                  type="button"
-                  class="btn-prov-usar"
-                  title="Usar en nueva compra"
-                  (click)="usarProveedorEnCompra(prov)"
-                >
-                  Usar
-                </button>
-                <button
-                  type="button"
-                  class="btn-del"
-                  title="Eliminar proveedor"
-                  (click)="$event.stopPropagation(); pedirConfirmarEliminarProveedor(prov)"
-                >
-                  <i class="bi bi-trash3"></i>
-                </button>
-              </div>
+                </div>
+              }
             </div>
           } @empty {
             <div class="cm-vacio">
               <i class="bi bi-people"></i>
-              <p>No hay proveedores registrados todavía.</p>
+              <p>{{ proveedores().length ? 'No hay proveedores con ese nombre.' : 'No hay proveedores registrados todavía.' }}</p>
             </div>
           }
         </div>
 
-        <div class="cm-modal-actions mt-3">
-          <button type="button" class="btn-bw-solid flex1" (click)="cerrarModalListaProveedores()">Cerrar</button>
-        </div>
+        <button type="button" class="cm-provs-nuevo" (click)="cerrarModalListaProveedores(); abrirModalProveedor()">
+          <i class="bi bi-plus-lg"></i>Nuevo proveedor
+        </button>
       </div>
     </div>
   }
@@ -144,7 +158,7 @@
     <div class="cm-backdrop" (click)="cerrarModalProveedor()">
       <div class="cm-modal cm-modal-sm cm-prov-form" (click)="$event.stopPropagation()">
         <div class="cm-modal-top">
-          <h3>Nuevo proveedor</h3>
+          <h3>{{ proveedorEditando() ? 'Editar proveedor' : 'Nuevo proveedor' }}</h3>
           <button type="button" class="btn-close-x" (click)="cerrarModalProveedor()" aria-label="Cerrar">
             <i class="bi bi-x-lg"></i>
           </button>
@@ -195,7 +209,7 @@
 
         <button type="button" class="cm-guardar-prov"
           [disabled]="guardandoProveedor() || !nuevoProveedorNombre().trim()" (click)="guardarNuevoProveedor()">
-          <i class="bi bi-check-lg"></i> {{ guardandoProveedor() ? 'Guardando…' : 'Guardar proveedor' }}
+          <i class="bi bi-check-lg"></i> {{ guardandoProveedor() ? 'Guardando…' : (proveedorEditando() ? 'Guardar cambios' : 'Guardar proveedor') }}
         </button>
       </div>
     </div>

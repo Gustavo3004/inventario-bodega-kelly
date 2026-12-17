@@ -6,11 +6,11 @@
     </div>
 
     <section class="menu-grid-bw" aria-label="Accesos principales">
-      @for (item of accesos(); track item.ruta; let last = $last; let total = $count) {
+      @for (item of accesos(); track item.ruta; let last = $last) {
         <a
           class="tile-bw"
           [class.tile-bw-principal]="item.principal"
-          [class.tile-bw-centrado]="last && total % 2 === 1"
+          [class.tile-bw-centrado]="last && centrarUltimo()"
           [routerLink]="item.ruta"
         >
           <span class="tile-titulo">{{ item.titulo }}</span>

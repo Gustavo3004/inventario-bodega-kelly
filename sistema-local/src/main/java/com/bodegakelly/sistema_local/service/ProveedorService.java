@@ -52,6 +52,35 @@ public class ProveedorService {
     }
 
     @Transactional
+    public Proveedor actualizar(Long id, Proveedor request) {
+        Proveedor proveedor = proveedorRepository.findById(id)
+                .filter(p -> Boolean.TRUE.equals(p.getActivo()))
+                .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado."));
+
+        String nombre = request.getNombre() == null ? "" : request.getNombre().trim();
+        if (nombre.isEmpty()) {
+            throw new IllegalArgumentException("El nombre del proveedor es obligatorio.");
+        }
+        proveedorRepository.findFirstByNombreIgnoreCase(nombre)
+                .filter(otro -> !otro.getId().equals(id))
+                .ifPresent(otro -> {
+                    throw new IllegalArgumentException("Ya existe un proveedor con ese nombre.");
+                });
+
+        String telefono = limpiarOpcional(request.getTelefono());
+        String referencia = limpiarOpcional(request.getReferencia());
+        if (nombre.length() > 120 || (telefono != null && telefono.length() > 25)
+                || (referencia != null && referencia.length() > 160)) {
+            throw new IllegalArgumentException("Uno de los datos es demasiado largo.");
+        }
+
+        proveedor.setNombre(nombre);
+        proveedor.setTelefono(telefono);
+        proveedor.setReferencia(referencia);
+        return proveedorRepository.save(proveedor);
+    }
+
+    @Transactional
     public void eliminar(Long id) {
         Proveedor proveedor = proveedorRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado con id: " + id));

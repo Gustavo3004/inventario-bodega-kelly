@@ -1,117 +1,63 @@
-<div class="cm-page">
-  <div class="cm-header">
-    <div>
-      <span class="cm-kicker">SOLO ADMIN / SUPERADMIN · GESTIÓN DE CUENTAS</span>
-      <h1 class="cm-title">
-        <i class="bi bi-people"></i>
-        <span>Gestionar usuarios</span>
-      </h1>
-    </div>
+<div class="cm-page us">
+  <header class="us-cabecera">
+    <h2><i class="bi bi-people me-2"></i>Usuarios</h2>
+    <button type="button" class="us-nuevo" (click)="abrirModalCrear()">
+      <i class="bi bi-person-plus me-1"></i>Nuevo
+    </button>
+  </header>
 
-    <div class="cm-header-actions">
-      <button type="button" class="cm-btn-green" (click)="abrirModalCrear()">
-        <i class="bi bi-plus-lg"></i>
-        <span>Crear usuario</span>
-      </button>
-
-      <button type="button" class="cm-btn-secondary" (click)="cargarUsuarios()">
-        <i class="bi bi-arrow-clockwise"></i>
-        <span>Actualizar lista</span>
-      </button>
-    </div>
-  </div>
-
-  <section class="cm-panel">
-    <div class="cm-panel-head">
-      <h2 class="cm-panel-title">Usuarios del sistema</h2>
-    </div>
-
-    @if (cargando()) {
-      <p class="cm-muted mb-0">Cargando usuarios...</p>
-    } @else if (usuarios().length === 0) {
-      <div class="cm-empty">No hay usuarios registrados.</div>
-    } @else {
-      <div class="table-responsive">
-        <table class="table cm-table align-middle mb-0">
-          <thead>
-            <tr>
-              <th>Usuario</th>
-              <th>Nombre</th>
-              <th>Correo</th>
-              <th>Rol</th>
-              <th>Estado</th>
-              <th class="text-end">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (u of usuarios(); track u.id) {
-              <tr>
-                <td class="fw-bold">{{ u.username }}</td>
-                <td>{{ u.nombreCompleto }}</td>
-                <td class="cm-muted">{{ u.email || '—' }}</td>
-                <td>
-                  <select
-                    class="cm-input cm-input-sm"
-                    [disabled]="!puedeCambiarRolObjetivo(u)"
-                    (change)="onCambiarRol(u, $any($event.target).value)"
-                  >
-                    <option value="VISOR" [selected]="u.rol === 'VISOR'">VISOR</option>
-                    @if (authService.esSuperAdmin()) {
-                      <option value="ADMIN" [selected]="u.rol === 'ADMIN'">ADMIN</option>
-                      <option value="SUPERADMIN" [selected]="u.rol === 'SUPERADMIN'">SUPERADMIN</option>
-                    } @else if (u.rol !== 'VISOR') {
-                      <option [value]="u.rol" selected>{{ u.rol }}</option>
-                    }
-                  </select>
-                </td>
-                <td>
-                  <span class="cm-badge" [class.cm-badge-ok]="u.activo" [class.cm-badge-off]="!u.activo">
-                    {{ u.activo ? 'Activo' : 'Inactivo' }}
-                  </span>
-                </td>
-                <td class="text-end">
-                  <div class="d-inline-flex align-items-center gap-2">
-                    @if (puedeGestionarObjetivo(u)) {
-                      <button
-                        type="button"
-                        class="cm-btn-secondary cm-btn-sm"
-                        (click)="abrirModalPassword(u)"
-                        title="Restablecer contraseña"
-                      >
-                        <i class="bi bi-key"></i>
-                        <span>Clave</span>
-                      </button>
-                    }
-                    @if (puedeCambiarEstadoObjetivo(u)) {
-                      <button
-                        type="button"
-                        class="cm-btn-secondary cm-btn-sm"
-                        (click)="solicitarAlternarEstado(u)"
-                      >
-                        {{ u.activo ? 'Desactivar' : 'Activar' }}
-                      </button>
-                    }
-                    @if (puedeEliminarObjetivo(u)) {
-                      <button
-                        type="button"
-                        class="cm-btn-danger-sm"
-                        (click)="solicitarEliminar(u)"
-                        title="Eliminar usuario"
-                      >
-                        <i class="bi bi-trash"></i>
-                      </button>
-                    } @else if (!puedeGestionarObjetivo(u)) {
-                      <span class="cm-muted small">Protegido</span>
-                    }
-                  </div>
-                </td>
-              </tr>
+  @if (cargando() && usuarios().length === 0) {
+    <p class="us-vacio">Cargando usuarios...</p>
+  } @else {
+    @for (u of usuarios(); track u.id) {
+      <article class="us-item" [class.inactivo]="!u.activo">
+        <div class="us-arriba">
+          <span class="us-avatar">{{ (u.nombreCompleto || u.username).slice(0, 2).toUpperCase() }}</span>
+          <div class="us-datos">
+            <strong>{{ u.nombreCompleto || u.username }} @if (esMismoUsuario(u)) { <em>Tú</em> }</strong>
+            <small>{{ '@' + u.username }}</small>
+            @if (u.email) {
+              <small>{{ u.email }}</small>
             }
-          </tbody>
-        </table>
-      </div>
+          </div>
+          <span class="us-estado" [class.off]="!u.activo">{{ u.activo ? 'Activo' : 'Inactivo' }}</span>
+        </div>
+
+        <label class="us-rol">
+          <span>Rol</span>
+          <select [disabled]="!puedeCambiarRolObjetivo(u)" (change)="onCambiarRol(u, $any($event.target).value)">
+            <option value="VISOR" [selected]="u.rol === 'VISOR'">VISOR</option>
+            @if (authService.esSuperAdmin()) {
+              <option value="ADMIN" [selected]="u.rol === 'ADMIN'">ADMIN</option>
+              <option value="SUPERADMIN" [selected]="u.rol === 'SUPERADMIN'">SUPERADMIN</option>
+            } @else if (u.rol !== 'VISOR') {
+              <option [value]="u.rol" selected>{{ u.rol }}</option>
+            }
+          </select>
+        </label>
+
+        <div class="us-acciones">
+          @if (puedeGestionarObjetivo(u)) {
+            <button type="button" (click)="abrirModalPassword(u)"><i class="bi bi-key me-1"></i>Contraseña</button>
+          }
+          @if (puedeCambiarEstadoObjetivo(u)) {
+            <button type="button" (click)="solicitarAlternarEstado(u)">
+              <i class="bi me-1" [class.bi-pause-circle]="u.activo" [class.bi-play-circle]="!u.activo"></i>{{ u.activo ? 'Desactivar' : 'Activar' }}
+            </button>
+          }
+          @if (puedeEliminarObjetivo(u)) {
+            <button type="button" class="us-borrar" aria-label="Eliminar usuario" (click)="solicitarEliminar(u)">
+              <i class="bi bi-trash3"></i>
+            </button>
+          } @else if (!puedeGestionarObjetivo(u)) {
+            <span class="us-protegido"><i class="bi bi-lock me-1"></i>Cuenta protegida</span>
+          }
+        </div>
+      </article>
+    } @empty {
+      <p class="us-vacio">No hay usuarios registrados.</p>
     }
-  </section>
+  }
 
   @if (modalCrearAbierto()) {
     <div class="cm-modal-backdrop" (click)="cerrarModalCrear()">

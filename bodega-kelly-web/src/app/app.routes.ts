@@ -4,13 +4,7 @@ import { adminGuard } from './guards/admin.guard';
 import { guestGuard } from './guards/guest.guard';
 import { Login } from './pages/login/login';
 import { Inicio } from './pages/inicio/inicio';
-import { Inventario } from './pages/inventario/inventario';
 import { Vender } from './pages/vender/vender';
-import { Fiados } from './pages/fiados/fiados';
-import { Resumen } from './pages/resumen/resumen';
-import { Trazabilidad } from './pages/trazabilidad/trazabilidad';
-import { ComprasMayoristas } from './pages/comprasmayoristas/comprasmayoristas';
-import { Usuarios } from './pages/usuarios/usuarios';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'inicio', pathMatch: 'full' },
@@ -26,7 +20,7 @@ export const routes: Routes = [
   },
   {
     path: 'inventario',
-    component: Inventario,
+    loadComponent: () => import('./pages/inventario/inventario').then(m => m.Inventario),
     canActivate: [authGuard]
   },
   {
@@ -36,27 +30,27 @@ export const routes: Routes = [
   },
   {
     path: 'fiados',
-    component: Fiados,
+    loadComponent: () => import('./pages/fiados/fiados').then(m => m.Fiados),
     canActivate: [authGuard]
   },
   {
     path: 'resumen',
-    component: Resumen,
+    loadComponent: () => import('./pages/resumen/resumen').then(m => m.Resumen),
     canActivate: [authGuard]
   },
   {
     path: 'trazabilidad',
-    component: Trazabilidad,
+    loadComponent: () => import('./pages/trazabilidad/trazabilidad').then(m => m.Trazabilidad),
     canActivate: [authGuard, adminGuard]
   },
   {
     path: 'comprasmayoristas',
-    component: ComprasMayoristas,
+    loadComponent: () => import('./pages/comprasmayoristas/comprasmayoristas').then(m => m.ComprasMayoristas),
     canActivate: [authGuard, adminGuard]
   },
   {
     path: 'usuarios',
-    component: Usuarios,
+    loadComponent: () => import('./pages/usuarios/usuarios').then(m => m.Usuarios),
     canActivate: [authGuard, adminGuard]
   },
   { path: '**', redirectTo: 'inicio' }

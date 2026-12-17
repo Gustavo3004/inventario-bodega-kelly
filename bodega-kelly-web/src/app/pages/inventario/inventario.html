@@ -1,118 +1,87 @@
 <div class="inv-page">
-  <div class="inv-header">
-    <div>
-      <span class="inv-kicker">Bodega Kelly · Catálogo</span>
-      <h4 class="inv-titulo mb-0">Inventario</h4>
-    </div>
+  <header class="inv-header">
+    <h2><i class="bi bi-box-seam me-2"></i>Inventario</h2>
     <button *ngIf="esAdmin" type="button" class="btn-nuevo" (click)="abrirModalNuevo()">
-      <i class="bi bi-plus-lg"></i>
-      <span>Nuevo Producto</span>
+      <i class="bi bi-plus-lg me-1"></i>Producto
     </button>
-  </div>
+  </header>
 
   <div class="filtros-bar">
     <div class="buscador-wrap">
+      <i class="bi bi-search buscador-icono" aria-hidden="true"></i>
       <input
         type="text"
-        class="form-control inv-input buscador-input"
+        inputmode="search"
+        enterkeyhint="search"
+        autocomplete="off"
+        class="buscador-input"
+        placeholder="¿Qué estás buscando?"
+        aria-label="Buscar por nombre o código"
         [(ngModel)]="filtroTexto"
-        (ngModelChange)="cdr.detectChanges()"
+        (ngModelChange)="alBuscar()"
       />
-      <i class="bi bi-search buscador-icono" aria-hidden="true"></i>
+      <button *ngIf="filtroTexto" type="button" class="buscador-limpiar" aria-label="Borrar búsqueda" (click)="filtroTexto = ''; cdr.detectChanges()">
+        <i class="bi bi-x-lg"></i>
+      </button>
     </div>
-    <select
-      class="form-select inv-select"
-      [(ngModel)]="categoriaFiltroId"
-      (ngModelChange)="cdr.detectChanges()"
-    >
-      <option [ngValue]="null">Todas las categorías</option>
-      <optgroup *ngFor="let padre of categoriasPadre" [label]="padre.nombre">
-        <option *ngFor="let sub of obtenerSubcategoriasDe(padre.id)" [ngValue]="sub.id">
-          {{ sub.nombre }}
-        </option>
-      </optgroup>
-    </select>
+    <div class="cat-desplegable">
+      <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="categoriaAbierta" (click)="categoriaAbierta = !categoriaAbierta">
+        <i class="bi bi-tags" aria-hidden="true"></i>
+        <span>{{ nombreCategoriaFiltro }}</span>
+        <i class="bi" [class.bi-chevron-down]="!categoriaAbierta" [class.bi-chevron-up]="categoriaAbierta" aria-hidden="true"></i>
+      </button>
+      <ng-container *ngIf="categoriaAbierta">
+        <div class="cat-fondo" (click)="categoriaAbierta = false"></div>
+        <div class="cat-lista">
+          <button type="button" class="cat-opcion" [class.activa]="categoriaFiltroId === null" (click)="elegirCategoria(null)">Todas las categorías</button>
+          <div *ngFor="let padre of categoriasPadre">
+            <div class="cat-grupo">{{ padre.nombre }}</div>
+            <div class="cat-subs">
+              <button type="button" class="cat-opcion" *ngFor="let sub of obtenerSubcategoriasDe(padre.id)" [class.activa]="categoriaFiltroId === sub.id" (click)="elegirCategoria(sub.id)">{{ sub.nombre }}</button>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
   </div>
 
-  <div class="tabla-card">
-    <div class="table-responsive">
-      <table class="table align-middle mb-0 inv-tabla">
-        <colgroup>
-          <col style="width: 24%;" />
-          <col style="width: 14%;" />
-          <col style="width: 13%;" />
-          <col style="width: 11%;" />
-          <col style="width: 12%;" />
-          <col style="width: 9%;" />
-          <col *ngIf="esAdmin" style="width: 17%;" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>Producto</th>
-            <th class="text-center text-nowrap">Categoría</th>
-            <th class="text-center text-nowrap">Paquete</th>
-            <th class="text-center text-nowrap">Costo c/u</th>
-            <th class="text-center text-nowrap">Precio venta</th>
-            <th class="text-center text-nowrap">Stock</th>
-            <th *ngIf="esAdmin" class="text-center text-nowrap">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let p of productosFiltrados; trackBy: trackByProductoId">
-            <td>
-              <div class="fw-bold text-dark producto-nombre">{{ p.nombre }}</div>
-              <small class="text-muted d-block text-nowrap" *ngIf="p.codigoBarras">{{ p.codigoBarras }}</small>
-            </td>
-            <td class="text-center text-nowrap">
-              <span class="cat-badge">{{ p.categoria?.nombre || 'Sin categoría' }}</span>
-            </td>
-            <td class="text-center small text-muted text-nowrap">
-              <span *ngIf="(p.unidadesPaquete ?? 1) > 1">
-                {{ p.unidadesPaquete }}u·S/{{ formatearDosDecimales(p.costoPaquete) }}
-              </span>
-              <span *ngIf="(p.unidadesPaquete ?? 1) <= 1">—</span>
-            </td>
-            <td class="text-center text-muted small text-nowrap">
-              S/ {{ formatearDosDecimales(p.costoCompraActual) }}
-            </td>
-            <td class="text-center fw-bold text-dark text-nowrap">
-              S/ {{ formatearDosDecimales(p.precioVentaActual) }}
-            </td>
-            <td class="text-center text-nowrap">
-              <span class="stock-pill" [ngClass]="obtenerClaseStock(p.stockActual, p.stockMinimo)">
-                {{ p.stockActual ?? 0 }}
-              </span>
-            </td>
-            <td *ngIf="esAdmin" class="text-center text-nowrap">
-              <div class="acciones-wrap">
-                <button
-                  type="button"
-                  class="btn-editar"
-                  (click)="abrirModalEditar(p)"
-                >
-                  <i class="bi bi-pencil-square"></i>
-                  <span>Editar</span>
-                </button>
-                <button
-                  type="button"
-                  class="btn-eliminar-fila"
-                  (click)="pedirConfirmarEliminar(p)"
-                  title="Eliminar producto"
-                >
-                  <i class="bi bi-trash"></i>
-                </button>
-              </div>
-            </td>
-          </tr>
-          <tr *ngIf="productosFiltrados.length === 0">
-            <td [attr.colspan]="esAdmin ? 7 : 6" class="text-center text-muted py-4">
-              No hay productos que coincidan con el filtro.
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+  <p class="inv-conteo">{{ productosFiltrados.length }} producto(s)</p>
+
+  <div class="inv-lista" #inicioLista>
+    <article *ngFor="let p of productosVisibles; trackBy: trackByProductoId" class="inv-item">
+      <div class="inv-fila">
+        <div class="inv-datos">
+          <div class="inv-nombre">{{ p.nombre }}</div>
+          <div class="inv-sub">{{ p.categoria?.nombre || 'Sin categoría' }}</div>
+        </div>
+        <div class="inv-precio">
+          <small>Venta</small>
+          <strong>S/ {{ formatearDosDecimales(p.precioVentaActual) }}</strong>
+        </div>
+      </div>
+      <div class="inv-fila inv-extra">
+        <div class="inv-costos">
+          <span *ngIf="(p.unidadesPaquete ?? 1) > 1 && p.costoPaquete">Paq. x{{ p.unidadesPaquete }}: <b>S/ {{ formatearDosDecimales(p.costoPaquete) }}</b></span>
+          <span>Unidad: <b>S/ {{ formatearDosDecimales(p.costoCompraActual) }}</b></span>
+        </div>
+        <span class="stock-pill" [ngClass]="obtenerClaseStock(p.stockActual, p.stockMinimo)">Stock {{ p.stockActual ?? 0 }}</span>
+        <button *ngIf="esAdmin" type="button" class="btn-editar" aria-label="Editar producto" (click)="abrirModalEditar(p)">
+          <i class="bi bi-pencil"></i>
+        </button>
+      </div>
+    </article>
+    <p *ngIf="productosFiltrados.length === 0" class="inv-vacio">No hay productos que coincidan.</p>
   </div>
+
+  <nav *ngIf="totalPaginas > 1" class="paginador" aria-label="Páginas">
+    <button type="button" [disabled]="pagina === 1" (click)="irAPagina(pagina - 1, inicioLista)">
+      <i class="bi bi-chevron-left"></i> Anterior
+    </button>
+    <span>{{ pagina }} de {{ totalPaginas }}</span>
+    <button type="button" [disabled]="pagina === totalPaginas" (click)="irAPagina(pagina + 1, inicioLista)">
+      Siguiente <i class="bi bi-chevron-right"></i>
+    </button>
+  </nav>
 
   <div *ngIf="esAdmin && modalNuevoAbierto" class="modal-backdrop-custom">
     <div class="modal-card-custom">
@@ -437,7 +406,10 @@
         </div>
       </div>
 
-      <div class="modal-footer-custom justify-content-end">
+      <div class="modal-footer-custom">
+        <button type="button" class="inv-borrar" (click)="pedirConfirmarEliminar(productoEditando)">
+          <i class="bi bi-trash3 me-1"></i>Eliminar producto
+        </button>
         <div class="d-flex align-items-center gap-2">
           <button
             type="button"

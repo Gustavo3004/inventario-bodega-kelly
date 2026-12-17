@@ -45,6 +45,10 @@ public class AuthController {
         return usuarioRepository.findByUsernameOrEmail(identificador, identificador).orElse(null);
     }
 
+    private boolean demasiadoLarga(String password) {
+        return password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72;
+    }
+
     private String normalizarRol(String rol) {
         return rol == null ? "" : rol.trim().toUpperCase();
     }
@@ -125,6 +129,11 @@ public class AuthController {
         if (request.getPassword().trim().length() < 8) {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "La contraseña debe tener al menos 8 caracteres"));
+        }
+
+        if (demasiadoLarga(request.getPassword())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "La contraseña es demasiado larga (máximo 72)"));
         }
 
         String usernameLimpio = request.getUsername().trim();
@@ -374,6 +383,11 @@ public class AuthController {
                     .body(Map.of("message", "La contraseña debe tener al menos 8 caracteres"));
         }
 
+        if (demasiadoLarga(nuevaPassword)) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "La contraseña es demasiado larga (máximo 72)"));
+        }
+
         objetivo.setPassword(passwordEncoder.encode(nuevaPassword));
         usuarioRepository.save(objetivo);
         sseService.notificar("usuarios");
@@ -441,7 +455,8 @@ public class AuthController {
     @PutMapping("/cambiar-password")
     public ResponseEntity<?> cambiarPassword(
             Authentication authentication,
-            @Valid @RequestBody CambiarPasswordRequest request
+            @Valid @RequestBody CambiarPasswordRequest request,
+            HttpServletRequest http
     ) {
         if (authentication == null || authentication.getName() == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -452,9 +467,21 @@ public class AuthController {
         Usuario usuario = usuarioRepository.findByUsernameOrEmail(identificador, identificador)
                 .orElseThrow();
 
+        String claveIntentos = "cambio:" + usuario.getUsername();
+        if (loginAttempts.bloqueado(claveIntentos, http.getRemoteAddr())) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("message", "Demasiados intentos fallidos. Espera 5 minutos e inténtalo otra vez."));
+        }
+
         if (!passwordEncoder.matches(request.getPasswordActual(), usuario.getPassword())) {
+            loginAttempts.registrarFallo(claveIntentos, http.getRemoteAddr());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("message", "La contraseña actual es incorrecta"));
+        }
+
+        if (demasiadoLarga(request.getPasswordNueva())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "La contraseña es demasiado larga (máximo 72)"));
         }
 
         usuario.setPassword(passwordEncoder.encode(request.getPasswordNueva()));

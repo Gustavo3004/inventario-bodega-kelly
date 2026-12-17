@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, effect, inject, signal, computed } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription, debounceTime } from 'rxjs';
@@ -15,6 +15,7 @@ interface ProductoSugerencia {
   nombre: string;
   precioVentaActual: number;
   unidadMedida?: string;
+  busqueda: string;
 }
 
 interface FilaFiadoItem {
@@ -39,13 +40,24 @@ export class Fiados implements OnInit, OnDestroy {
   private api = inject(BodegaApiService);
   private tiempoReal = inject(TiempoRealService);
   private sseSub?: Subscription;
-  private scrollYAntesModal = 0;
   private siguienteFilaUid = 1;
 
   clientes = signal<ClienteFiado[]>([]);
   productos = signal<ProductoSugerencia[]>([]);
   clientesExpandidosMovil = signal<Record<number, boolean>>({});
   busqueda = signal('');
+  orden = signal<'deuda' | 'antiguo' | 'nombre'>('deuda');
+  ordenAbierto = signal(false);
+  readonly opcionesOrden = [
+    { valor: 'deuda', texto: 'Deben más' },
+    { valor: 'antiguo', texto: 'Sin pagar hace más' },
+    { valor: 'nombre', texto: 'Nombre A-Z' }
+  ] as const;
+  nombreOrden = computed(() => this.opcionesOrden.find(o => o.valor === this.orden())!.texto);
+  soloDeudores = signal(false);
+  sinPagarDesde = signal<Record<number, string>>({});
+  pagina = signal(1);
+  private readonly porPagina = 20;
   cargando = signal(false);
   guardando = signal(false);
   errorMsg = signal('');
@@ -100,19 +112,81 @@ export class Fiados implements OnInit, OnDestroy {
   movimientos = signal<MovimientoFiado[]>([]);
   cargandoMovimientos = signal(false);
 
+  selectorFila = signal<number | null>(null);
+  selectorTexto = signal('');
+
+  // Buscador de productos: coinciden todas las palabras, en cualquier orden.
+  resultadosSelector = computed(() => {
+    const palabras = this.normalizarTexto(this.selectorTexto()).split(/\s+/).filter(Boolean);
+    return this.productos()
+      .filter(p => palabras.every(w => p.busqueda.includes(w)))
+      .slice(0, 30);
+  });
+
   totalDeuda = computed(() =>
     this.clientes().reduce((sum, c) => sum + Number(c.saldoActual ?? 0), 0)
   );
 
   clientesFiltrados = computed(() => {
     const q = this.busqueda().trim().toLowerCase();
-    if (!q) return this.clientes();
-    return this.clientes().filter(c =>
-      String(c.nombre || '').toLowerCase().includes(q) ||
-      String(c.referencia || '').toLowerCase().includes(q) ||
-      String(c.telefono || '').toLowerCase().includes(q)
+    const lista = this.clientes().filter(c =>
+      (!this.soloDeudores() || Number(c.saldoActual ?? 0) > 0) &&
+      (!q ||
+        String(c.nombre || '').toLowerCase().includes(q) ||
+        String(c.referencia || '').toLowerCase().includes(q) ||
+        String(c.telefono || '').toLowerCase().includes(q))
     );
+    const porDeuda = (a: ClienteFiado, b: ClienteFiado) => Number(b.saldoActual ?? 0) - Number(a.saldoActual ?? 0);
+    if (this.orden() === 'nombre') {
+      return lista.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    }
+    if (this.orden() === 'antiguo') {
+      const desde = this.sinPagarDesde();
+      // Sin fecha (no debe nada) va al final.
+      return lista.sort((a, b) => (desde[a.id] || '9999').localeCompare(desde[b.id] || '9999') || porDeuda(a, b));
+    }
+    return lista.sort(porDeuda);
   });
+
+  totalPaginas = computed(() => Math.max(1, Math.ceil(this.clientesFiltrados().length / this.porPagina)));
+  paginaActual = computed(() => Math.min(this.pagina(), this.totalPaginas()));
+  clientesVisibles = computed(() => {
+    const inicio = (this.paginaActual() - 1) * this.porPagina;
+    return this.clientesFiltrados().slice(inicio, inicio + this.porPagina);
+  });
+
+  irAPagina(pagina: number, ancla: HTMLElement): void {
+    this.pagina.set(pagina);
+    setTimeout(() => ancla.scrollIntoView({ block: 'start' }));
+  }
+
+  cambiarBusqueda(texto: string): void {
+    this.busqueda.set(texto);
+    this.pagina.set(1);
+  }
+
+  cambiarOrden(orden: 'deuda' | 'antiguo' | 'nombre'): void {
+    this.orden.set(orden);
+    this.ordenAbierto.set(false);
+    this.pagina.set(1);
+  }
+
+  alternarSoloDeudores(): void {
+    this.soloDeudores.set(!this.soloDeudores());
+    this.pagina.set(1);
+  }
+
+  diasSinPagar(cliente: ClienteFiado): number | null {
+    const fecha = this.sinPagarDesde()[cliente.id];
+    if (!fecha || Number(cliente.saldoActual ?? 0) <= 0) return null;
+    const inicio = new Date(fecha.slice(0, 19)).setHours(0, 0, 0, 0);
+    return Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - inicio) / 86400000));
+  }
+
+  textoSinPagar(dias: number): string {
+    if (dias === 0) return 'Desde hoy';
+    return dias === 1 ? '1 día sin pagar' : `${dias} días sin pagar`;
+  }
 
   totalAcumuladoFilasFiado = computed(() =>
     Number(
@@ -122,26 +196,9 @@ export class Fiados implements OnInit, OnDestroy {
     )
   );
 
-  constructor() {
-    effect(() => {
-      const hayModalAbierto = !!(
-        this.clienteParaFiado() ||
-        this.mostrarFormulario() ||
-        this.clienteEditando() ||
-        this.clienteAEliminar() ||
-        this.movimientoAEliminar() ||
-        this.clienteSinDeudaAviso() ||
-        this.qrAmpliado() ||
-        this.clienteSeleccionado() ||
-        this.errorMsg()
-      );
-      this.aplicarBloqueoScrollFondo(hayModalAbierto);
-    });
-  }
-
   ngOnInit(): void {
+    // El catálogo se pide recién al abrir "Fiar": son miles de productos.
     this.cargarClientes();
-    this.cargarProductosSugerencia();
 
     this.sseSub = this.tiempoReal
       .escuchar('fiados')
@@ -170,36 +227,9 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.aplicarBloqueoScrollFondo(false);
     this.sseSub?.unsubscribe();
     if (this.timerExito) {
       clearTimeout(this.timerExito);
-    }
-  }
-
-  private aplicarBloqueoScrollFondo(bloquear: boolean): void {
-    if (typeof document === 'undefined') return;
-    const body = document.body;
-
-    if (bloquear) {
-      if (body.dataset['fiadosScrollBloqueado'] === '1') return;
-      this.scrollYAntesModal = window.scrollY || window.pageYOffset || 0;
-      body.dataset['fiadosScrollBloqueado'] = '1';
-      body.style.position = 'fixed';
-      body.style.top = `-${this.scrollYAntesModal}px`;
-      body.style.left = '0';
-      body.style.right = '0';
-      body.style.width = '100%';
-      body.style.overflow = 'hidden';
-    } else if (body.dataset['fiadosScrollBloqueado'] === '1') {
-      delete body.dataset['fiadosScrollBloqueado'];
-      body.style.position = '';
-      body.style.top = '';
-      body.style.left = '';
-      body.style.right = '';
-      body.style.width = '';
-      body.style.overflow = '';
-      window.scrollTo(0, this.scrollYAntesModal);
     }
   }
 
@@ -213,6 +243,10 @@ export class Fiados implements OnInit, OnDestroy {
       ...actual,
       [clienteId]: !actual[clienteId]
     });
+    if (actual[clienteId] && this.clienteHistorial()?.id === clienteId) {
+      this.clienteHistorial.set(null);
+      this.movimientos.set([]);
+    }
   }
 
   private crearFilaVacia(): FilaFiadoItem {
@@ -242,7 +276,8 @@ export class Fiados implements OnInit, OnDestroy {
           id: p.id,
           nombre: String(p.nombre || ''),
           precioVentaActual: Number(p.precioVentaActual ?? p.precioVenta ?? 0),
-          unidadMedida: p.unidadMedida
+          unidadMedida: p.unidadMedida,
+          busqueda: this.normalizarTexto(String(p.nombre || ''))
         }));
         this.productos.set(mapeados);
       },
@@ -312,6 +347,11 @@ export class Fiados implements OnInit, OnDestroy {
       this.cargando.set(true);
     }
     this.errorMsg.set('');
+    this.api.obtenerSinPagarDesde().subscribe({
+      next: (mapa) => this.sinPagarDesde.set(mapa || {}),
+      // Dato complementario: si falla, la lista funciona igual.
+      error: () => {}
+    });
     this.api.listarClientesFiado(forzarRed).subscribe({
       next: (res) => {
         this.clientes.set(res || []);
@@ -479,9 +519,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   abrirFiado(cliente: ClienteFiado): void {
-    if (this.productos().length === 0) {
-      this.cargarProductosSugerencia();
-    }
+    this.cargarProductosSugerencia();
     this.clienteParaFiado.set(cliente);
     this.filasFiado.set([this.crearFilaVacia()]);
     this.filaActivaIndex.set(0);
@@ -491,6 +529,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   cerrarFiado(): void {
+    this.selectorFila.set(null);
     this.clienteParaFiado.set(null);
     this.filasFiado.set([]);
     this.filaActivaIndex.set(null);
@@ -528,18 +567,33 @@ export class Fiados implements OnInit, OnDestroy {
     this.sincronizarMontoConFilas();
   }
 
-  sugerenciasParaFila(index: number): ProductoSugerencia[] {
-    const fila = this.filasFiado()[index];
-    if (!fila || fila.productoElegido) return [];
-    const raw = fila.texto.trim();
-    if (!raw) return [];
-    const tokens = this.normalizarTexto(raw).split(/\s+/).filter(Boolean);
-    return this.productos()
-      .filter(p => {
-        const nombreNorm = this.normalizarTexto(p.nombre || '');
-        return tokens.every(t => nombreNorm.includes(t));
-      })
-      .slice(0, 6);
+  abrirSelector(index: number): void {
+    this.selectorTexto.set('');
+    this.selectorFila.set(index);
+  }
+
+  cerrarSelector(): void {
+    this.selectorFila.set(null);
+  }
+
+  elegirProducto(prod: ProductoSugerencia): void {
+    const index = this.selectorFila();
+    if (index === null) return;
+    this.seleccionarProductoFila(index, prod);
+    this.cerrarSelector();
+  }
+
+  // Algo que no está en el catálogo: se anota con su nombre y se escribe el precio a mano.
+  usarTextoLibre(): void {
+    const index = this.selectorFila();
+    if (index === null) return;
+    this.onEscribirFilaFiado(index, this.selectorTexto().trim());
+    this.cerrarSelector();
+  }
+
+  cambiarCantidad(index: number, paso: number): void {
+    const actual = Number(this.filasFiado()[index]?.cantidad ?? 1);
+    this.onCambiarCantidadFila(index, Math.max(1, actual + paso));
   }
 
   onEscribirFilaFiado(index: number, valor: string): void {
@@ -954,6 +1008,26 @@ export class Fiados implements OnInit, OnDestroy {
     return digitos;
   }
 
+  enviarRecordatorioWhatsApp(cliente: ClienteFiado): void {
+    const saldo = Number(cliente.saldoActual ?? 0).toFixed(2);
+    this.abrirWhatsApp(
+      cliente,
+      `Hola ${cliente.nombre}, te saluda *Bodega Kelly*. ` +
+        `Te recordamos que tienes un saldo pendiente de *S/ ${saldo}*. ` +
+        `Puedes pagar en efectivo, Yape o Plin. ¡Gracias!`
+    );
+  }
+
+  private abrirWhatsApp(cliente: ClienteFiado, mensaje: string): void {
+    const numero = this.formatearTelefonoPeru(cliente.telefono);
+    window.open(`https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`, '_blank', 'noopener,noreferrer');
+  }
+
+  // Lo que quedaría debiendo después del pago que se está escribiendo.
+  restanteTrasPago(cliente: ClienteFiado): number {
+    return Number((Number(cliente.saldoActual ?? 0) - this.obtenerMontoPagoReactivo()).toFixed(2));
+  }
+
   enviarEstadoCuentaWhatsApp(cliente: ClienteFiado): void {
     const saldo = Number(cliente.saldoActual ?? 0).toFixed(2);
     let detalleTexto = '';
@@ -979,12 +1053,7 @@ export class Fiados implements OnInit, OnDestroy {
       `${detalleTexto}\n\n` +
       `¡Gracias por tu preferencia!`;
 
-    const numero = this.formatearTelefonoPeru(cliente.telefono);
-    const url = numero
-      ? `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`
-      : `https://wa.me/?text=${encodeURIComponent(mensaje)}`;
-
-    window.open(url, '_blank', 'noopener,noreferrer');
+    this.abrirWhatsApp(cliente, mensaje);
   }
 }
 

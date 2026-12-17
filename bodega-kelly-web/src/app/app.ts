@@ -6,6 +6,7 @@ import { AuthService } from './services/auth.service';
 import { AvisoModalComponent } from './components/aviso-modal.component';
 
 // Cualquier elemento con estas clases tapa la pantalla: mientras exista, el fondo no se mueve.
+// Nunca se mueve ni se fija el body: en Safari de iPhone eso deja la barra superior sin responder al toque.
 const VENTANAS = [
   '.backdrop', '.bk-aviso-backdrop', '.bk-drawer-backdrop', '.carrito-drawer-backdrop',
   '.cm-backdrop', '.cm-modal-backdrop', '.cm-selector-fondo', '.cm-visor', '.cm-grande',
@@ -30,31 +31,38 @@ export class App implements OnInit, OnDestroy {
   perfilAbierto = false;
 
   private observador?: MutationObserver;
-  private posicionFondo: number | null = null;
+  private fondoBloqueado = false;
 
   ngOnDestroy(): void {
     this.observador?.disconnect();
+    document.removeEventListener('touchmove', this.frenarFondo);
   }
 
   private actualizarBloqueoFondo(): void {
-    const hayVentana = Array.from(document.querySelectorAll(VENTANAS)).some(el => el.getClientRects().length > 0);
-    const body = document.body;
-    if (hayVentana && this.posicionFondo === null) {
-      // position: fixed porque Safari en iPhone ignora overflow: hidden al deslizar.
-      this.posicionFondo = window.scrollY;
-      Object.assign(body.style, { position: 'fixed', top: `-${this.posicionFondo}px`, left: '0', right: '0', overflow: 'hidden' });
-    } else if (!hayVentana && this.posicionFondo !== null) {
-      const y = this.posicionFondo;
-      this.posicionFondo = null;
-      Object.assign(body.style, { position: '', top: '', left: '', right: '', overflow: '' });
-      window.scrollTo({ top: y, behavior: 'instant' });
-    }
+    this.fondoBloqueado = Array.from(document.querySelectorAll(VENTANAS)).some(el => el.getClientRects().length > 0);
+    document.documentElement.style.overflow = this.fondoBloqueado ? 'hidden' : '';
   }
+
+  // iPhone desliza el fondo aunque tenga overflow: hidden, así que se frena el gesto
+  // cuando no empieza dentro de algo que realmente se pueda desplazar.
+  private readonly frenarFondo = (evento: TouchEvent): void => {
+    if (!this.fondoBloqueado || evento.touches.length > 1 || !evento.cancelable) return;
+    let el = evento.target instanceof Element ? evento.target : null;
+    while (el && el !== document.body) {
+      const estilo = getComputedStyle(el);
+      const vertical = el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(estilo.overflowY);
+      const horizontal = el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(estilo.overflowX);
+      if (vertical || horizontal) return;
+      el = el.parentElement;
+    }
+    evento.preventDefault();
+  };
 
   ngOnInit(): void {
     if (typeof MutationObserver !== 'undefined') {
       this.observador = new MutationObserver(() => this.actualizarBloqueoFondo());
       this.observador.observe(document.body, { childList: true, subtree: true });
+      document.addEventListener('touchmove', this.frenarFondo, { passive: false });
     }
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
@@ -62,7 +70,14 @@ export class App implements OnInit, OnDestroy {
         if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
+        // Cada pantalla nueva empieza arriba.
+        if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'instant' });
       });
+  }
+
+  // Si ya estás en Inicio, tocar el título solo sube la pantalla.
+  subirAlInicio(): void {
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   nombreCortoPerfil(): string {
