@@ -1,7 +1,9 @@
-import { Component, OnInit, OnDestroy, HostListener, inject, signal, computed } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, inject, effect, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { firstValueFrom } from 'rxjs';
 import { Subscription, merge, debounceTime } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { BodegaApiService } from '../../services/bodega-api.service';
@@ -24,6 +26,8 @@ export interface ItemCompraMayorista {
 
 export interface ItemBorradorMayorista extends ItemCompraMayorista {
   uid: number;
+  textoBoleta?: string;
+  boleta?: number; // índice de la foto de donde salió
 }
 
 export interface RegistroCompraMayorista {
@@ -35,6 +39,7 @@ export interface RegistroCompraMayorista {
   nota: string;
   items: ItemCompraMayorista[];
   total: number;
+  archivoBoleta?: string | null;
 }
 
 export interface EstadoConfirmacionEliminar {
@@ -82,6 +87,12 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   confirmacionEliminar = signal<EstadoConfirmacionEliminar | null>(null);
   eliminandoRegistro = signal(false);
   errorMsg = signal('');
+  leyendoBoleta = signal(false);
+  // Una compra puede juntar varias boletas: foto y total de cada una, en el mismo orden.
+  archivos = signal<Blob[]>([]);
+  totalesBoleta = signal<number[]>([]);
+  vistaBoleta = signal<{ url: string; segura: SafeResourceUrl; pdf: boolean; nombres: string[]; indice: number } | null>(null);
+  private readonly sanitizer = inject(DomSanitizer);
   errorProveedorMsg = signal('');
   errorListaProvMsg = signal('');
   exitoMsg = signal('');
@@ -99,23 +110,53 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   totalCompra = signal<number>(0);
   totalEditadoManualmente = signal<boolean>(false);
 
-  proveedoresFiltrados = computed(() => {
-    const lista = this.proveedores();
-    if (!this.filtrandoProveedor()) {
-      return lista;
+  selector = signal<{ tipo: 'proveedor' } | { tipo: 'producto'; uid: number } | null>(null);
+  selectorTexto = signal('');
+  comprasAbiertas = signal<ReadonlyMap<number, boolean>>(new Map());
+
+  private comprasRecientes = computed(() =>
+    [...this.compras()].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id)
+  );
+
+  proveedoresSelector = computed(() => {
+    const q = this.normalizar(this.selectorTexto());
+    const compras = this.comprasRecientes();
+    return this.proveedores()
+      .filter(p => this.normalizar(`${p.nombre} ${p.referencia || ''}`).includes(q))
+      .map(prov => {
+        const indice = compras.findIndex(c => c.proveedorId === prov.id);
+        return { prov, ultima: compras[indice]?.fecha ?? '', orden: indice < 0 ? compras.length : indice };
+      })
+      .sort((a, b) => a.orden - b.orden || a.prov.nombre.localeCompare(b.prov.nombre));
+  });
+
+  // Sin texto: primero lo comprado a este proveedor. Con texto: coinciden todas las palabras, en cualquier orden.
+  gruposProducto = computed(() => {
+    const palabras = this.normalizar(this.selectorTexto()).split(/\s+/).filter(Boolean);
+    const todos = this.productosBD();
+    if (palabras.length) {
+      const hallados = todos.filter(p => palabras.every(w => this.normalizar(p.nombre).includes(w)));
+      return hallados.length ? [{ titulo: `Resultados (${hallados.length})`, productos: hallados.slice(0, 40) }] : [];
     }
-    const q = (this.mayorista() || '').trim().toLowerCase();
-    if (!q) return lista;
-    return lista.filter(p =>
-      p.nombre.toLowerCase().includes(q) ||
-      (p.referencia || '').toLowerCase().includes(q)
+    const nombres = new Set(
+      this.comprasRecientes()
+        .filter(c => c.proveedorId === this.proveedorId())
+        .flatMap(c => c.items.map(i => i.producto))
     );
+    const recientes = [...nombres]
+      .map(n => todos.find(p => p.nombre === n))
+      .filter((p): p is ProductoReferenciaBD => !!p)
+      .slice(0, 10);
+    return [
+      { titulo: 'Comprados a este proveedor', productos: recientes },
+      { titulo: 'Catálogo (escribe para buscar)', productos: todos.slice(0, 20) }
+    ].filter(g => g.productos.length);
   });
 
   comprasFiltradas = computed(() => {
     const q = this.busqueda().trim().toLowerCase();
-    if (!q) return this.compras();
-    return this.compras().filter(c =>
+    if (!q) return this.comprasRecientes();
+    return this.comprasRecientes().filter(c =>
       c.mayorista.toLowerCase().includes(q) ||
       c.nota.toLowerCase().includes(q) ||
       c.items.some(i => i.producto.toLowerCase().includes(q))
@@ -133,6 +174,14 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
+    if (this.boletaExpandida()) {
+      this.boletaExpandida.set(false);
+      return;
+    }
+    if (this.vistaBoleta()) {
+      this.cerrarBoleta();
+      return;
+    }
     this.cerrarTodoDesplegable();
     if (this.confirmacionEliminar()) {
       this.cancelarConfirmacionEliminar();
@@ -222,7 +271,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       mayorista: String(raw?.mayorista ?? ''),
       nota,
       items,
-      total: Number(raw?.totalCompra ?? raw?.total ?? 0)
+      total: Number(raw?.totalCompra ?? raw?.total ?? 0),
+      archivoBoleta: raw?.archivoBoleta ?? null
     };
   }
 
@@ -337,10 +387,6 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       next: (lista) => {
         const provs = Array.isArray(lista) ? lista : [];
         this.proveedores.set(provs);
-        if (this.proveedorId() == null && provs.length > 0 && !this.mayorista().trim()) {
-          this.proveedorId.set(provs[0].id);
-          this.mayorista.set(provs[0].nombre);
-        }
       },
       error: () => {
         if (this.proveedores().length === 0) {
@@ -350,36 +396,71 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     });
   }
 
-  abrirListaProveedores(inputEl?: HTMLInputElement): void {
-    this.cerrarBuscadorSiAbierto();
-    this.filtrandoProveedor.set(false);
-    this.mostrarListaProveedores.set(true);
-    if (inputEl) {
-      inputEl.focus();
-    }
+  abrirSelectorProveedor(): void {
+    this.selectorTexto.set('');
+    this.selector.set({ tipo: 'proveedor' });
   }
 
-  cerrarListaProveedores(): void {
-    this.mostrarListaProveedores.set(false);
-    this.filtrandoProveedor.set(false);
+  abrirSelectorProducto(uid: number): void {
+    this.selectorTexto.set('');
+    this.selector.set({ tipo: 'producto', uid });
   }
 
-  onEscribirProveedor(texto: string): void {
-    this.mayorista.set(texto);
-    this.proveedorId.set(null);
-    this.filtrandoProveedor.set(true);
-    this.mostrarListaProveedores.set(true);
-  }
-
-  seleccionarProveedorLista(prov: Proveedor): void {
-    this.proveedorId.set(prov.id);
-    this.mayorista.set(prov.nombre);
-    this.cerrarListaProveedores();
+  cerrarSelector(): void {
+    this.selector.set(null);
   }
 
   cerrarTodoDesplegable(): void {
-    this.cerrarBuscadorSiAbierto();
-    this.cerrarListaProveedores();
+    this.cerrarSelector();
+  }
+
+  elegirProveedor(prov: Proveedor): void {
+    this.proveedorId.set(prov.id);
+    this.mayorista.set(prov.nombre);
+    this.cerrarSelector();
+  }
+
+  elegirProducto(prod: ProductoReferenciaBD): void {
+    const sel = this.selector();
+    if (sel?.tipo === 'producto') this.seleccionarProductoBD(sel.uid, prod);
+    this.cerrarSelector();
+  }
+
+  usarTextoEscrito(): void {
+    const sel = this.selector();
+    const texto = this.selectorTexto().trim();
+    if (sel?.tipo === 'proveedor') {
+      this.proveedorId.set(null);
+      this.mayorista.set(texto);
+    } else if (sel) {
+      this.itemsBorrador.update(lista =>
+        lista.map(f => (f.uid === sel.uid ? { ...f, productoId: null, producto: texto } : f))
+      );
+    }
+    this.cerrarSelector();
+  }
+
+  buscar(texto: string): void {
+    this.busqueda.set(texto);
+    this.comprasAbiertas.set(new Map());
+  }
+
+  // Manda lo que el usuario tocó; si no, se abre solo cuando la búsqueda coincide con un producto.
+  estaAbierta(compra: RegistroCompraMayorista): boolean {
+    const elegida = this.comprasAbiertas().get(compra.id);
+    if (elegida !== undefined) return elegida;
+    const q = this.busqueda().trim().toLowerCase();
+    return !!q && compra.items.some(i => i.producto.toLowerCase().includes(q));
+  }
+
+  alternarCompra(compra: RegistroCompraMayorista): void {
+    const abiertas = new Map(this.comprasAbiertas());
+    abiertas.set(compra.id, !this.estaAbierta(compra));
+    this.comprasAbiertas.set(abiertas);
+  }
+
+  private normalizar(texto: string): string {
+    return (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   }
 
   abrirModalListaProveedores(): void {
@@ -395,10 +476,10 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   usarProveedorEnCompra(prov: Proveedor): void {
-    this.proveedorId.set(prov.id);
-    this.mayorista.set(prov.nombre);
     this.cerrarModalListaProveedores();
     this.abrirModal();
+    this.proveedorId.set(prov.id);
+    this.mayorista.set(prov.nombre);
   }
 
   pedirConfirmarEliminarProveedor(prov: Proveedor): void {
@@ -556,44 +637,48 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     });
   }
 
-  obtenerSugerenciasFila(uid: number, texto: string): ProductoReferenciaBD[] {
-    const lista = this.productosBD();
-    if (this.modoFiltroActivoUid() !== uid) {
-      return lista;
+  quitarFilaItem(uid: number): void {
+    const resto = this.itemsBorrador().filter(fila => fila.uid !== uid);
+    this.itemsBorrador.set(resto.length ? resto : [this.crearFilaVacia()]);
+    this.cerrarSelector();
+    // Si el total vino de la boleta o se escribió a mano, se respeta.
+    if (!this.totalEditadoManualmente()) this.totalCompra.set(this.sumarFilas(this.itemsBorrador()));
+  }
+
+  // Diferencia entre el total y la suma de los productos (null si cuadra).
+  diferencia() {
+    const total = Number(this.totalCompra()) || 0;
+    const suma = this.sumarFilas(this.itemsBorrador());
+    const falta = Number((total - suma).toFixed(2));
+    if (!total || !suma || Math.abs(falta) < 0.01) return null;
+    return { suma, falta, igv: this.boletasSinIgv().length > 0 || Math.abs(suma * 1.18 - total) <= 0.1 };
+  }
+
+  private boletasSinIgv(): number[] {
+    return this.totalesBoleta()
+      .map((total, k) => {
+        const suma = this.sumarFilas(this.itemsBorrador().filter(i => i.boleta === k));
+        return total && suma && Math.abs(suma * 1.18 - total) <= 0.1 ? k : -1;
+      })
+      .filter(k => k >= 0);
+  }
+
+  // Para boletas que listan los precios sin IGV: la última fila absorbe el redondeo.
+  sumarIgvALineas(): void {
+    const filas = this.itemsBorrador().map(f => ({ ...f }));
+    const conIgv = (grupo: ItemBorradorMayorista[], total: number) => {
+      grupo.forEach(f => (f.costoPaquete = Number((f.costoPaquete * 1.18).toFixed(2))));
+      const ultima = [...grupo].reverse().find(f => f.costoPaquete > 0);
+      if (ultima) ultima.costoPaquete = Number((ultima.costoPaquete + total - this.sumarFilas(grupo)).toFixed(2));
+    };
+    const boletas = this.boletasSinIgv();
+    if (boletas.length) {
+      boletas.forEach(k => conIgv(filas.filter(f => f.boleta === k), this.totalesBoleta()[k]));
+    } else {
+      conIgv(filas, Number(this.totalCompra()) || 0);
     }
-    const q = (texto || '').trim().toLowerCase();
-    if (!q) return lista;
-    return lista.filter(prod => prod.nombre.toLowerCase().includes(q));
-  }
-
-  cerrarBuscadorSiAbierto(): void {
-    this.filaBuscandoUid.set(null);
-    this.modoFiltroActivoUid.set(null);
-  }
-
-  abrirBuscadorFila(uid: number): void {
-    this.cerrarListaProveedores();
-    this.filaBuscandoUid.set(uid);
-  }
-
-  activarReemplazoProducto(uid: number, inputEl?: HTMLInputElement): void {
-    this.cerrarListaProveedores();
-    this.filaBuscandoUid.set(uid);
-    this.modoFiltroActivoUid.set(null);
-    if (inputEl) {
-      inputEl.focus();
-      setTimeout(() => {
-        inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
-      });
-    }
-  }
-
-  onEscribirProducto(uid: number, valor: string): void {
-    this.modoFiltroActivoUid.set(uid);
-    this.itemsBorrador.update(lista =>
-      lista.map(fila => (fila.uid === uid ? { ...fila, productoId: null, producto: valor } : fila))
-    );
-    this.filaBuscandoUid.set(uid);
+    this.itemsBorrador.set(filas);
+    this.totalEditadoManualmente.set(true);
   }
 
   onCambiarUnidades(uid: number, valor: any): void {
@@ -630,39 +715,14 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
             ...fila,
             productoId: prod.id ?? null,
             producto: prod.nombre,
-            unidades: unidadesFinal,
-            costoPaquete: costoFinal
+            unidades: fila.textoBoleta ? fila.unidades : unidadesFinal,
+            costoPaquete: fila.textoBoleta ? fila.costoPaquete : costoFinal
           }
         : fila
     );
 
     this.itemsBorrador.set(nuevaLista);
-    this.cerrarBuscadorSiAbierto();
-    this.totalEditadoManualmente.set(false);
-    this.totalCompra.set(this.sumarFilas(nuevaLista));
-  }
-
-  vaciarFilaItem(uid: number, inputEl?: HTMLInputElement): void {
-    if (inputEl) {
-      inputEl.value = '';
-    }
-    const nuevaLista = this.itemsBorrador().map(fila =>
-      fila.uid === uid
-        ? {
-            ...fila,
-            productoId: null,
-            producto: '',
-            unidades: 0,
-            costoPaquete: 0
-          }
-        : fila
-    );
-    this.itemsBorrador.set(nuevaLista);
-    if (this.filaBuscandoUid() === uid) {
-      this.cerrarBuscadorSiAbierto();
-    }
-    this.totalEditadoManualmente.set(false);
-    this.totalCompra.set(this.sumarFilas(nuevaLista));
+    if (!this.totalEditadoManualmente()) this.totalCompra.set(this.sumarFilas(nuevaLista));
   }
 
   private sumarFilas(lista: ItemBorradorMayorista[]): number {
@@ -688,10 +748,11 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   abrirModal(): void {
+    this.duplicadoConfirmado = '';
     const siguienteNum = this.obtenerSiguienteNumeroBoleta();
     const provs = this.proveedores();
     if (provs.length > 0) {
-      const actual = provs.find(p => p.id === this.proveedorId()) ?? provs[0];
+      const actual = provs.find(p => p.id === this.comprasRecientes()[0]?.proveedorId) ?? provs[0];
       this.proveedorId.set(actual.id);
       this.mayorista.set(actual.nombre);
     } else {
@@ -706,12 +767,16 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.totalCompra.set(0);
     this.cerrarTodoDesplegable();
     this.errorMsg.set('');
+    this.archivos.set([]);
+    this.totalesBoleta.set([]);
     if (this.proveedores().length === 0) {
       this.cargarProveedoresDesdeBD();
     }
     if (this.productosBD().length === 0) {
       this.cargarProductosDesdeBD();
     }
+    this.borradorRecuperado.set(false);
+    this.restaurarBorrador();
     this.mostrarModal.set(true);
   }
 
@@ -735,7 +800,287 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.totalCompra.set(this.sumarFilas(this.itemsBorrador()));
   }
 
-  guardarCompra(): void {
+  progresoLectura = signal('');
+
+  async onFotoBoleta(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const elegidos = Array.from(input.files ?? []);
+    input.value = '';
+    if (!elegidos.length || this.leyendoBoleta()) return;
+
+    const libres = 10 - this.archivos().length;
+    this.leyendoBoleta.set(true);
+    this.errorMsg.set(elegidos.length > libres ? 'Máximo 10 boletas por compra: se omitieron algunas.' : '');
+
+    const fotos: Blob[] = [];
+    for (const archivo of elegidos.slice(0, Math.max(0, libres))) {
+      fotos.push(archivo.type === 'application/pdf' ? archivo : await this.reducirImagen(archivo));
+    }
+    this.archivos.update(a => [...a, ...fotos]);
+    this.totalesBoleta.update(x => [...x, ...fotos.map(() => 0)]);
+    this.guardarFotosBorrador();
+    await this.leerEnOrden(fotos);
+  }
+
+  // Una por una, para sumar en orden y no saturar la IA.
+  private async leerEnOrden(fotos: Blob[]): Promise<void> {
+    let fallidas = 0;
+    for (const [n, foto] of fotos.entries()) {
+      const indice = this.archivos().indexOf(foto);
+      if (!this.mostrarModal() || indice < 0) break;
+      this.progresoLectura.set(fotos.length > 1 ? ` ${n + 1} de ${fotos.length}` : '');
+      if (!(await this.leerBoleta(foto, indice))) fallidas++;
+    }
+    this.leyendoBoleta.set(false);
+    this.progresoLectura.set('');
+    if (fallidas && fotos.length > 1) {
+      this.errorMsg.set(`No se pudieron leer ${fallidas} de ${fotos.length} boletas. Toca "Leer de nuevo".`);
+    }
+  }
+
+  // Primera foto adjunta que todavía no dejó productos (falló o se cerró la página).
+  boletaSinLeer(): number {
+    return this.archivos().findIndex((_, k) =>
+      !this.totalesBoleta()[k] && !this.itemsBorrador().some(i => i.boleta === k));
+  }
+
+  releerBoleta(): void {
+    const sinLeer = this.archivos().filter((_, k) =>
+      !this.totalesBoleta()[k] && !this.itemsBorrador().some(i => i.boleta === k));
+    if (!sinLeer.length || this.leyendoBoleta()) return;
+    this.leyendoBoleta.set(true);
+    this.errorMsg.set('');
+    this.leerEnOrden(sinLeer);
+  }
+
+  quitarBoleta(k: number): void {
+    const quedan = this.itemsBorrador()
+      .filter(i => i.boleta !== k)
+      .map(i => (i.boleta !== undefined && i.boleta > k ? { ...i, boleta: i.boleta - 1 } : i));
+    const suTotal = this.totalesBoleta()[k] || 0;
+    this.archivos.update(a => a.filter((_, n) => n !== k));
+    this.totalesBoleta.update(x => x.filter((_, n) => n !== k));
+    this.itemsBorrador.set(quedan.length ? quedan : [this.crearFilaVacia()]);
+    if (quedan.length && suTotal) {
+      this.totalCompra.set(Math.max(0, Number((this.totalCompra() - suTotal).toFixed(2))));
+    } else {
+      this.recalcularTotalDesdeFilas();
+    }
+    this.guardarFotosBorrador();
+  }
+
+  private async leerBoleta(foto: Blob, indice: number): Promise<boolean> {
+    const datos = new FormData();
+    datos.append('archivo', foto, foto.type === 'application/pdf' ? 'boleta.pdf' : 'boleta.jpg');
+    try {
+      const lectura = await firstValueFrom(this.http.post<any>(`${this.comprasUrl}/leer-boleta`, datos));
+      // Si cerraron la ventana mientras se leía, se ignora.
+      if (this.mostrarModal() && this.archivos()[indice] === foto) this.aplicarLectura(lectura, indice);
+      return true;
+    } catch (err: any) {
+      this.errorMsg.set(err?.error?.message || 'No se pudo leer la boleta. Intenta con otra foto.');
+      return false;
+    }
+  }
+
+  // Las fotos del celular pesan varios MB: se reducen antes de enviarlas.
+  private async reducirImagen(archivo: File): Promise<Blob> {
+    try {
+      const imagen = await createImageBitmap(archivo);
+      const escala = Math.min(1, 1600 / Math.max(imagen.width, imagen.height));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(imagen.width * escala);
+      lienzo.height = Math.round(imagen.height * escala);
+      lienzo.getContext('2d')!.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+      const blob = await new Promise<Blob | null>(ok => lienzo.toBlob(ok, 'image/jpeg', 0.8));
+      return blob ?? archivo;
+    } catch {
+      return archivo;
+    }
+  }
+
+  private aplicarLectura(lectura: any, indice: number): void {
+    const filas: ItemBorradorMayorista[] = (lectura?.items ?? []).map((it: any) => {
+      const presentaciones = Number(it?.cantidadPresentacion) || 1;
+      const porPresentacion = Number(it?.unidadesPorPresentacion) || 1;
+      // En esta pantalla el costo de cada fila es el importe total de la línea.
+      const importe = it?.subtotalLinea != null
+        ? Number(it.subtotalLinea)
+        : (Number(it?.costoPresentacion) || 0) * presentaciones;
+      const texto = String(it?.descripcionBoleta ?? '');
+      return {
+        uid: this.siguienteUid++,
+        productoId: it?.productoSugeridoId ?? null,
+        producto: String(it?.productoSugeridoNombre ?? texto),
+        unidades: Math.round(presentaciones * porPresentacion),
+        costoPaquete: Number(importe.toFixed(2)),
+        textoBoleta: texto,
+        boleta: indice
+      };
+    });
+
+    if (filas.length === 0) {
+      this.errorMsg.set('No encontré productos en la foto. Intenta con más luz y la boleta completa.');
+      return;
+    }
+
+    // Se suman a lo que ya había (otras boletas o productos escritos a mano).
+    const previas = this.itemsBorrador().filter(i => i.producto.trim() || Number(i.costoPaquete) > 0);
+    const totalPrevio = previas.length ? Number(this.totalCompra()) || 0 : 0;
+    const totalLeido = Number(lectura?.totalBoleta) || 0;
+    const todas = [...previas, ...filas];
+    this.itemsBorrador.set(todas);
+    this.totalesBoleta.update(x => x.map((v, n) => (n === indice ? totalLeido : v)));
+    const manual = totalLeido > 0 || (previas.length > 0 && this.totalEditadoManualmente());
+    this.totalEditadoManualmente.set(manual);
+    this.totalCompra.set(manual
+      ? Number((totalPrevio + (totalLeido || this.sumarFilas(filas))).toFixed(2))
+      : this.sumarFilas(todas));
+
+    // Proveedor y fecha salen de la primera boleta.
+    if (previas.length) return;
+
+    const fecha = String(lectura?.fechaEmision ?? '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) this.fechaCompra.set(fecha);
+
+    const nombre = String(lectura?.proveedorNombre ?? '').trim().toLowerCase();
+    const proveedor = nombre
+      ? this.proveedores().find(p => p.nombre.trim().toLowerCase() === nombre)
+      : undefined;
+    if (proveedor) {
+      this.proveedorId.set(proveedor.id);
+      this.mayorista.set(proveedor.nombre);
+    }
+  }
+
+  ofrecerExpandir = signal(false);
+  boletaExpandida = signal(false);
+  boletaZoom = signal(false);
+
+  expandirBoleta(): void {
+    this.ofrecerExpandir.set(false);
+    this.boletaZoom.set(false);
+    this.boletaExpandida.set(true);
+  }
+
+  nombresBoletas(compra: RegistroCompraMayorista): string[] {
+    return (compra.archivoBoleta || '').split(',').filter(Boolean);
+  }
+
+  verBoleta(nombres: string[], indice = 0): void {
+    this.http.get(`${this.comprasUrl}/boleta-archivo/${nombres[indice]}`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        this.cerrarBoleta();
+        const url = URL.createObjectURL(blob);
+        this.vistaBoleta.set({
+          url,
+          segura: this.sanitizer.bypassSecurityTrustResourceUrl(url),
+          pdf: blob.type === 'application/pdf',
+          nombres,
+          indice
+        });
+      },
+      error: () => {
+        this.exitoMsg.set('No se encontró el archivo de la boleta.');
+        setTimeout(() => this.exitoMsg.set(''), 2400);
+      }
+    });
+  }
+
+  cerrarBoleta(): void {
+    this.ofrecerExpandir.set(false);
+    this.boletaExpandida.set(false);
+    const vista = this.vistaBoleta();
+    if (vista) URL.revokeObjectURL(vista.url);
+    this.vistaBoleta.set(null);
+  }
+
+  guardandoCompra = signal(false);
+
+  // ----- Borrador: sobrevive si el celular recarga la página -----
+  private readonly claveBorrador = 'bk_borrador_compra';
+  private readonly claveFoto = 'bk_borrador_boleta';
+  hayBorrador = signal(!!localStorage.getItem('bk_borrador_compra'));
+  borradorRecuperado = signal(false);
+
+  private readonly autoguardado = effect(() => {
+    if (!this.mostrarModal()) return;
+    const borrador = {
+      proveedorId: this.proveedorId(),
+      mayorista: this.mayorista(),
+      fecha: this.fechaCompra(),
+      total: this.totalCompra(),
+      totalManual: this.totalEditadoManualmente(),
+      totalesBoleta: this.totalesBoleta(),
+      items: this.itemsBorrador()
+    };
+    const conDatos = this.archivos().length > 0 || Number(borrador.total) > 0 ||
+      borrador.items.some(i => i.producto.trim() || Number(i.unidades) > 0);
+    try {
+      if (conDatos) localStorage.setItem(this.claveBorrador, JSON.stringify(borrador));
+      else localStorage.removeItem(this.claveBorrador);
+      this.hayBorrador.set(conDatos);
+    } catch {
+      // Sin espacio: se sigue trabajando sin borrador.
+    }
+  });
+
+  private guardarFotosBorrador(): void {
+    const lecturas = this.archivos().map(foto => new Promise<string>(ok => {
+      const lector = new FileReader();
+      lector.onload = () => ok(String(lector.result));
+      lector.readAsDataURL(foto);
+    }));
+    Promise.all(lecturas).then(fotos => {
+      try {
+        localStorage.setItem(this.claveFoto, JSON.stringify(fotos));
+      } catch {
+        localStorage.removeItem(this.claveFoto);
+      }
+    });
+  }
+
+  private restaurarBorrador(): void {
+    try {
+      const b = JSON.parse(localStorage.getItem(this.claveBorrador) || 'null');
+      if (!b?.items?.length) return;
+      this.proveedorId.set(b.proveedorId);
+      this.mayorista.set(b.mayorista);
+      this.fechaCompra.set(b.fecha);
+      this.itemsBorrador.set(b.items);
+      this.siguienteUid = Math.max(this.siguienteUid, ...b.items.map((i: ItemBorradorMayorista) => i.uid + 1));
+      this.totalCompra.set(b.total);
+      this.totalEditadoManualmente.set(b.totalManual);
+      this.borradorRecuperado.set(true);
+
+      const fotos: string[] = JSON.parse(localStorage.getItem(this.claveFoto) || '[]');
+      this.totalesBoleta.set(fotos.map((_, k) => b.totalesBoleta?.[k] || 0));
+      Promise.all(fotos.map(f => fetch(f).then(r => r.blob()))).then(blobs => this.archivos.set(blobs));
+    } catch {
+      this.borrarBorrador();
+    }
+  }
+
+  private borrarBorrador(): void {
+    localStorage.removeItem(this.claveBorrador);
+    localStorage.removeItem(this.claveFoto);
+    this.hayBorrador.set(false);
+    this.borradorRecuperado.set(false);
+  }
+
+  descartarBorrador(): void {
+    this.borrarBorrador();
+    this.mostrarModal.set(false);
+    this.abrirModal();
+  }
+
+  sinProductos(): boolean {
+    return !this.itemsBorrador().some(i => i.producto.trim());
+  }
+  private duplicadoConfirmado = '';
+
+  async guardarCompra(): Promise<void> {
+    if (this.guardandoCompra()) return;
     const itemsValidos = this.itemsBorrador()
       .filter(i => i.producto.trim() && Number(i.unidades) > 0 && Number(i.costoPaquete) >= 0)
       .map(i => ({
@@ -766,8 +1111,37 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       items: itemsValidos
     };
 
-    this.http.post<any>(this.comprasUrl, payload).subscribe({
+    // Mismo proveedor, fecha y total ya registrados: pedir un segundo toque.
+    const firma = `${payload.mayorista}|${payload.fecha}|${payload.total}`;
+    const repetida = this.compras().find(c => `${c.mayorista}|${c.fecha}|${Number(c.total.toFixed(2))}` === firma);
+    if (repetida && this.duplicadoConfirmado !== firma) {
+      this.duplicadoConfirmado = firma;
+      this.errorMsg.set(`Ojo: ya registraste una compra igual (${repetida.nota || 'mismo total y fecha'}). Si es otra, toca Guardar de nuevo.`);
+      return;
+    }
+
+    this.guardandoCompra.set(true);
+    this.errorMsg.set('');
+    const nombres: string[] = [];
+    for (const foto of this.archivos()) {
+      const datos = new FormData();
+      datos.append('archivo', foto, foto.type === 'application/pdf' ? 'boleta.pdf' : 'boleta.jpg');
+      try {
+        const subida = await firstValueFrom(
+          this.http.post<{ nombre: string }>(`${this.comprasUrl}/boleta-archivo`, datos));
+        nombres.push(subida.nombre);
+      } catch {
+        this.errorMsg.set('No se pudieron guardar las fotos. Intenta otra vez.');
+        this.guardandoCompra.set(false);
+        return;
+      }
+    }
+    const archivoBoleta = nombres.length ? nombres.join(',') : null;
+
+    this.http.post<any>(this.comprasUrl, { ...payload, archivoBoleta }).subscribe({
       next: (res) => {
+        this.guardandoCompra.set(false);
+        this.borrarBorrador();
         const creada = this.mapearCompraDesdeBackend(res);
         this.compras.update(actuales => [creada, ...actuales]);
         this.cargarProductosDesdeBD(true);
@@ -777,6 +1151,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         setTimeout(() => this.exitoMsg.set(''), 2400);
       },
       error: (err) => {
+        this.guardandoCompra.set(false);
         this.errorMsg.set(err?.error?.message || 'No se pudo guardar la compra en MySQL.');
       }
     });

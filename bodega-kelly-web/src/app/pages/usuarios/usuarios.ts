@@ -201,8 +201,8 @@ export class Usuarios implements OnInit, OnDestroy {
       return;
     }
 
-    if (!this.nuevaPasswordUsuario.trim() || this.nuevaPasswordUsuario.trim().length < 4) {
-      this.aviso.mostrar('Ingresa una contraseña de al menos 4 caracteres.', 'Contraseña inválida');
+    if (!this.nuevaPasswordUsuario.trim() || this.nuevaPasswordUsuario.trim().length < 8) {
+      this.aviso.mostrar('Ingresa una contraseña de al menos 8 caracteres.', 'Contraseña inválida');
       return;
     }
 

@@ -11,7 +11,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/categorias")
-@CrossOrigin(origins = "*")
 @RequiredArgsConstructor
 public class CategoriaController {
 
@@ -25,6 +24,7 @@ public class CategoriaController {
 
     @PostMapping
     public ResponseEntity<Categoria> crear(@RequestBody Categoria categoria) {
+        categoria.setId(null);
         Categoria guardada = categoriaRepository.save(categoria);
         sseService.notificar("categorias");
         return ResponseEntity.ok(guardada);

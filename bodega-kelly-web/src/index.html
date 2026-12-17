@@ -15,8 +15,31 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
   <link rel="apple-touch-icon" href="icon-192.png?v=1">
   <link rel="manifest" href="manifest.webmanifest">
+  <!-- Esqueleto de la app: se pinta antes de que lleguen Angular y los estilos -->
+  <style>
+    html, body { margin: 0; background: #fff; }
+    #bk-carga { position: fixed; inset: 0; z-index: 99999; background: #fff; font-family: system-ui, -apple-system, sans-serif; }
+    #bk-carga header { display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 9px) 18px 9px; border-bottom: 3px solid #000; background: #0f1424; color: #fff; font-size: 1.15rem; font-weight: 800; }
+    #bk-carga header b { width: 34px; height: 34px; border-radius: 9px; background: #fff; }
+    #bk-carga header b:first-child { border: 2px solid #fff; background: none; box-sizing: border-box; }
+    #bk-carga main { max-width: 920px; margin: 0 auto; padding: 28px 24px; }
+    #bk-carga main i { display: block; height: 88px; margin-bottom: 14px; border-radius: 16px; background: #f1f3f6; animation: bk-pulso 1.2s ease-in-out infinite alternate; }
+    #bk-carga main i:first-child { width: 60%; height: 30px; border-radius: 8px; }
+    #bk-carga main i:nth-child(2) { height: 48px; }
+    .bk-sin-sesion #bk-carga header { display: none; }
+    @keyframes bk-pulso { to { opacity: 0.45; } }
+  </style>
+  <script>
+    try { if (!localStorage.getItem('bk_jwt_token')) document.documentElement.className = 'bk-sin-sesion'; } catch (e) {}
+  </script>
 </head>
 <body>
-  <app-root></app-root>
+  <!-- Angular reemplaza este contenido cuando termina de arrancar -->
+  <app-root>
+    <div id="bk-carga" role="status" aria-label="Cargando Bodega Kelly">
+      <header><b></b><b></b>Bodega Kelly</header>
+      <main><i></i><i></i><i></i><i></i></main>
+    </div>
+  </app-root>
 </body>
 </html>

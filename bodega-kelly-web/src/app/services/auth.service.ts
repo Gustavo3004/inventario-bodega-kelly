@@ -99,8 +99,10 @@ export class AuthService {
     );
   }
 
-  cambiarPassword(payload: CambiarPasswordRequest): Observable<{ message: string }> {
-    return this.http.put<{ message: string }>(`${this.authBaseUrl}/cambiar-password`, payload);
+  cambiarPassword(payload: CambiarPasswordRequest): Observable<{ message: string; token?: string }> {
+    return this.http
+      .put<{ message: string; token?: string }>(`${this.authBaseUrl}/cambiar-password`, payload)
+      .pipe(tap((res) => this.renovarToken(res.token)));
   }
 
   listarUsuarios(): Observable<UsuarioItem[]> {
@@ -137,11 +139,13 @@ export class AuthService {
   cambiarPasswordUsuario(
     id: number,
     password: string
-  ): Observable<{ message: string; username: string }> {
-    return this.http.put<{ message: string; username: string }>(
-      `${this.authBaseUrl}/usuarios/${id}/password`,
-      { password }
-    );
+  ): Observable<{ message: string; username: string; token?: string }> {
+    return this.http
+      .put<{ message: string; username: string; token?: string }>(
+        `${this.authBaseUrl}/usuarios/${id}/password`,
+        { password }
+      )
+      .pipe(tap((res) => this.renovarToken(res.token)));
   }
 
   eliminarUsuario(id: number): Observable<{ message: string; username: string }> {
@@ -156,6 +160,13 @@ export class AuthService {
 
   restablecerPassword(payload: RestablecerPasswordRequest): Observable<{ message: string }> {
     return this.http.post<{ message: string }>(`${this.authBaseUrl}/restablecer-password`, payload);
+  }
+
+  // Al cambiar la propia contraseña el servidor entrega un token nuevo.
+  private renovarToken(token?: string): void {
+    if (token && typeof localStorage !== 'undefined') {
+      localStorage.setItem(this.tokenKey, token);
+    }
   }
 
   obtenerToken(): string | null {

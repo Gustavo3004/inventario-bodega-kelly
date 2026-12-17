@@ -33,6 +33,9 @@ public class CompraMayorista {
     @Column(name = "total_compra", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalCompra;
 
+    @Column(name = "archivo_boleta", length = 500)
+    private String archivoBoleta;
+
     @Column(name = "creado_en", nullable = false, updatable = false)
     private LocalDateTime creadoEn;
 

@@ -65,8 +65,8 @@ export class Cuenta implements OnInit, OnDestroy {
     this.mensajeClave = '';
     this.errorClave = '';
 
-    if (this.passwordNueva.length < 6) {
-      this.errorClave = 'La nueva contraseña debe tener al menos 6 caracteres.';
+    if (this.passwordNueva.length < 8) {
+      this.errorClave = 'La nueva contraseña debe tener al menos 8 caracteres.';
       return;
     }
     if (this.passwordNueva !== this.passwordConfirmar) {

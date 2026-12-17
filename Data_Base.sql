@@ -53,6 +53,7 @@ CREATE TABLE compras_mayoristas (
     fecha_compra DATE NOT NULL,
     nota VARCHAR(150) NULL,
     total_compra DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
+    archivo_boleta VARCHAR(500) NULL,
     creado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_compra_proveedor FOREIGN KEY (proveedor_id) REFERENCES proveedores(id) ON DELETE SET NULL
 );

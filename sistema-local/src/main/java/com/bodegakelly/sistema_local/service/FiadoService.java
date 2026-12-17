@@ -57,6 +57,7 @@ public class FiadoService {
             throw new IllegalArgumentException("El límite de crédito no puede ser negativo");
         }
 
+        cliente.setId(null);
         cliente.setNombre(cliente.getNombre().trim());
         cliente.setTelefono(normalizarTextoOpcional(cliente.getTelefono()));
         cliente.setReferencia(normalizarTextoOpcional(cliente.getReferencia()));

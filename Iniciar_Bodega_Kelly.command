@@ -1,19 +1,31 @@
 #!/bin/bash
+# Se ubica en la carpeta donde está este archivo (la raíz del proyecto)
+RAIZ="$(cd "$(dirname "$0")" && pwd)"
 
-RUTA_BACKEND="$HOME/Desktop/Proyectos Personales/Bodega_Kelly1.0/sistema-local"
-RUTA_FRONTEND="$HOME/Desktop/Proyectos Personales/Bodega_Kelly1.0/bodega-kelly-web"
-
-# Asegurar que MySQL esté corriendo (si lo instalaste con Homebrew)
-if command -v brew >/dev/null 2>&1; then
-  brew services start mysql >/dev/null 2>&1
+if [ ! -d "$RAIZ/sistema-local" ] || [ ! -d "$RAIZ/bodega-kelly-web" ]; then
+  echo "Pon este archivo en la carpeta principal del proyecto."
+  exit 1
 fi
 
-# 1. Iniciar Backend Spring Boot en una pestaña/ventana de Terminal
-osascript -e "tell application \"Terminal\" to do script \"cd '$RUTA_BACKEND' && ./mvnw spring-boot:run\""
+# MySQL (si se instaló con Homebrew)
+command -v brew >/dev/null 2>&1 && brew services start mysql >/dev/null 2>&1
 
-# 2. Iniciar Frontend Angular accesible por Wi-Fi (--host 0.0.0.0)
-osascript -e "tell application \"Terminal\" to do script \"cd '$RUTA_FRONTEND' && ng serve --host 0.0.0.0\""
+abrir() {
+  osascript -e "tell application \"Terminal\" to do script \"$1\"" >/dev/null
+}
 
-# 3. Esperar unos segundos y abrir la app en el navegador
-sleep 7
-open "http://localhost:4200"
+abrir "cd '$RAIZ/sistema-local' && ./mvnw spring-boot:run"
+abrir "cd '$RAIZ/bodega-kelly-web' && npx ng serve --host 0.0.0.0"
+
+echo "Esperando a que arranquen backend y frontend..."
+for i in $(seq 90); do
+  if nc -z localhost 8080 2>/dev/null && nc -z localhost 4200 2>/dev/null; then
+    open "http://localhost:4200"
+    IP="$(ipconfig getifaddr en0)"
+    echo "Listo. Desde el celular (misma red Wi-Fi): http://$IP:4200"
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "No arrancó a tiempo. Revisa las otras ventanas de Terminal."

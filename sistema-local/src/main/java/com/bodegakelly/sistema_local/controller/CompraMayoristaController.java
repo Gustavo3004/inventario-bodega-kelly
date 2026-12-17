@@ -25,6 +25,27 @@ public class CompraMayoristaController {
     private final CompraMayoristaService compraMayoristaService;
     private final GeminiBoletaService geminiBoletaService;
     private final SseService sseService;
+    private final com.bodegakelly.sistema_local.service.BoletaArchivoService boletaArchivoService;
+
+    @PostMapping(value = "/boleta-archivo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> subirBoleta(@RequestParam("archivo") MultipartFile archivo) {
+        try {
+            return ResponseEntity.ok(Map.of("nombre", boletaArchivoService.guardar(archivo)));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/boleta-archivo/{nombre}")
+    public ResponseEntity<org.springframework.core.io.Resource> verBoleta(@PathVariable String nombre) {
+        java.nio.file.Path ruta = boletaArchivoService.buscar(nombre);
+        if (ruta == null) return ResponseEntity.notFound().build();
+        var recurso = new org.springframework.core.io.FileSystemResource(ruta);
+        return ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaTypeFactory.getMediaType(recurso)
+                        .orElse(MediaType.APPLICATION_OCTET_STREAM))
+                .body(recurso);
+    }
 
     @GetMapping
     public List<CompraMayoristaResponse> listar() {
