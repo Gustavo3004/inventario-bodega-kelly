@@ -11,5 +11,6 @@ public record CompraMayoristaResponse(
         LocalDate fecha,
         String nota,
         BigDecimal total,
-        List<DetalleCompraItemResponse> items
+        List<DetalleCompraItemResponse> items,
+        String archivoBoleta
 ) {}

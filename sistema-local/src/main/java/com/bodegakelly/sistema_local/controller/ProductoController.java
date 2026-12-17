@@ -14,7 +14,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/productos")
-@CrossOrigin(origins = "*")
 @RequiredArgsConstructor
 public class ProductoController {
 
@@ -50,6 +49,7 @@ public class ProductoController {
 
     @PostMapping
     public ResponseEntity<Producto> crear(@RequestBody Producto producto) {
+        producto.setId(null);
         if (producto.getActivo() == null) {
             producto.setActivo(true);
         }

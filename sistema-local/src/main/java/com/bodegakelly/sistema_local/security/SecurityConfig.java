@@ -35,7 +35,7 @@ public class SecurityConfig {
 
     private final UsuarioRepository usuarioRepository;
 
-    @Value("${app.cors.allowed-origins:http://localhost:4200,[http://127.0.0.1:4200](http://127.0.0.1:4200)}")
+    @Value("${app.cors.allowed-origins:http://localhost:4200,http://127.0.0.1:4200}")
     private String allowedOriginsRaw;
 
     @Bean
@@ -78,11 +78,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/sse/stream").permitAll()
-                        .requestMatchers(
-                                "/api/auth/login",
-                                "/api/auth/recuperar-password",
-                                "/api/auth/restablecer-password"
-                        ).permitAll()
+                        .requestMatchers("/api/auth/login").permitAll()
                         .requestMatchers("/api/auth/cambiar-password").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register").hasAnyRole("SUPERADMIN", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/auth/usuarios").hasAnyRole("SUPERADMIN", "ADMIN")

@@ -10,5 +10,6 @@ public record CompraMayoristaRequest(
         LocalDate fecha,
         String nota,
         BigDecimal total,
-        List<DetalleCompraItemRequest> items
+        List<DetalleCompraItemRequest> items,
+        String archivoBoleta
 ) {}

@@ -7,20 +7,21 @@ import com.bodegakelly.sistema_local.dto.RegisterRequest;
 import com.bodegakelly.sistema_local.model.Usuario;
 import com.bodegakelly.sistema_local.repository.UsuarioRepository;
 import com.bodegakelly.sistema_local.security.JwtService;
+import com.bodegakelly.sistema_local.security.LoginAttemptService;
+import jakarta.servlet.http.HttpServletRequest;
 import com.bodegakelly.sistema_local.service.SseService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
-import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -34,6 +35,7 @@ public class AuthController {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final SseService sseService;
+    private final LoginAttemptService loginAttempts;
 
     private Usuario obtenerSolicitante(Authentication authentication) {
         if (authentication == null || authentication.getName() == null) {
@@ -48,13 +50,21 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         String identificador = request.getUsername().trim();
+        String ip = http.getRemoteAddr();
+
+        if (loginAttempts.bloqueado(identificador, ip)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("message", "Demasiados intentos fallidos. Espera 5 minutos e inténtalo otra vez."));
+        }
 
         Usuario usuario = usuarioRepository.findByUsernameOrEmail(identificador, identificador)
                 .orElse(null);
 
-        if (usuario != null && Boolean.FALSE.equals(usuario.getActivo())) {
+        // Solo se avisa que la cuenta está inactiva a quien sabe la contraseña.
+        if (usuario != null && Boolean.FALSE.equals(usuario.getActivo())
+                && passwordEncoder.matches(request.getPassword(), usuario.getPassword())) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", "El usuario no se encuentra activo. Contacta al administrador."));
         }
@@ -66,13 +76,13 @@ public class AuthController {
                             request.getPassword()
                     )
             );
-        } catch (DisabledException | LockedException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "El usuario no se encuentra activo. Contacta al administrador."));
-        } catch (BadCredentialsException e) {
+        } catch (AuthenticationException e) {
+            loginAttempts.registrarFallo(identificador, ip);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "Usuario o contraseña incorrectos"));
         }
+
+        loginAttempts.limpiar(identificador, ip);
 
         if (usuario == null) {
             usuario = usuarioRepository.findByUsernameOrEmail(identificador, identificador)
@@ -110,6 +120,11 @@ public class AuthController {
         if (!esSuperAdmin && !esAdmin) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", "Sin permisos para crear usuarios"));
+        }
+
+        if (request.getPassword().trim().length() < 8) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "La contraseña debe tener al menos 8 caracteres"));
         }
 
         String usernameLimpio = request.getUsername().trim();
@@ -354,19 +369,22 @@ public class AuthController {
         }
 
         String nuevaPassword = body.get("password");
-        if (nuevaPassword == null || nuevaPassword.trim().length() < 4) {
+        if (nuevaPassword == null || nuevaPassword.trim().length() < 8) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("message", "La contraseña debe tener al menos 4 caracteres"));
+                    .body(Map.of("message", "La contraseña debe tener al menos 8 caracteres"));
         }
 
         objetivo.setPassword(passwordEncoder.encode(nuevaPassword));
         usuarioRepository.save(objetivo);
         sseService.notificar("usuarios");
 
-        return ResponseEntity.ok(Map.of(
-                "message", "Contraseña actualizada correctamente",
-                "username", objetivo.getUsername()
-        ));
+        Map<String, String> respuesta = new HashMap<>();
+        respuesta.put("message", "Contraseña actualizada correctamente");
+        respuesta.put("username", objetivo.getUsername());
+        if (solicitante.getId().equals(objetivo.getId())) {
+            respuesta.put("token", jwtService.generarToken(objetivo));
+        }
+        return ResponseEntity.ok(respuesta);
     }
 
     @DeleteMapping("/usuarios/{id}")
@@ -442,6 +460,10 @@ public class AuthController {
         usuario.setPassword(passwordEncoder.encode(request.getPasswordNueva()));
         usuarioRepository.save(usuario);
 
-        return ResponseEntity.ok(Map.of("message", "Contraseña actualizada correctamente"));
+        // El cambio invalida las sesiones anteriores; esta recibe un token nuevo.
+        return ResponseEntity.ok(Map.of(
+                "message", "Contraseña actualizada correctamente",
+                "token", jwtService.generarToken(usuario)
+        ));
     }
 }

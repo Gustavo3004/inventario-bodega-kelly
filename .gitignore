@@ -8,3 +8,13 @@ application-local.properties
 FETCH_HEAD
 
 sistema-local/src/main/resources/application.properties
+boleta_proveedores/
+
+# Boletas reales de proveedores: nunca publicas ni en git
+boletas_privadas/
+bodega-kelly-web/public/boletas_proveedores/
+_to_delete/
+respaldo_ui/
+bodega-kelly-web/public/boletas_venta/
+# QR de cobro real: se queda en la PC y se copia a mano al servidor
+bodega-kelly-web/public/pagos/

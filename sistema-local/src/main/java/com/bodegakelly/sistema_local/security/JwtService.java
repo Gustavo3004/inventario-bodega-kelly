@@ -9,7 +9,10 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Date;
+import java.util.HexFormat;
 
 @Service
 public class JwtService {
@@ -31,6 +34,7 @@ public class JwtService {
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
+                .claim("pv", versionPassword(userDetails))
                 .issuedAt(ahora)
                 .expiration(expiracion)
                 .signWith(signingKey)
@@ -45,7 +49,20 @@ public class JwtService {
         Claims claims = obtenerClaims(token);
         String username = claims.getSubject();
         Date expiracion = claims.getExpiration();
-        return username.equals(userDetails.getUsername()) && expiracion.after(new Date());
+        return username.equals(userDetails.getUsername())
+                && expiracion.after(new Date())
+                && versionPassword(userDetails).equals(claims.get("pv", String.class));
+    }
+
+    /** Huella de la contraseña: si cambia, los tokens emitidos antes dejan de servir. */
+    private String versionPassword(UserDetails userDetails) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(userDetails.getPassword().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash, 0, 8);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private Claims obtenerClaims(String token) {

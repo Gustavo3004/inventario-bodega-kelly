@@ -16,7 +16,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.Normalizer;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +24,7 @@ import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class GeminiBoletaService {
 
     private static final Set<String> TIPOS_PERMITIDOS = Set.of(
@@ -77,6 +77,7 @@ public class GeminiBoletaService {
                   "items": [
                     {
                       "descripcionBoleta": "string",
+                      "productoSugeridoId": number o null,
                       "cantidadPresentacion": number,
                       "presentacion": "UNIDAD | PAQUETE | CAJA | DOCENA | PLANCHA",
                       "unidadesPorPresentacion": number,
@@ -89,8 +90,17 @@ public class GeminiBoletaService {
                 Reglas:
                 - Si la compra es por paquete/caja/docena/plancha, indica unidadesPorPresentacion y presentacion acorde; si es por unidad suelta, usa unidadesPorPresentacion = 1 y presentacion = "UNIDAD".
                 - Si un dato no es legible o no aparece en la boleta rudimentaria, usa null sin inventar.
+                - subtotalLinea es el importe realmente cobrado en esa línea, ya con descuentos. Si salió gratis, usa 0.
+                - totalBoleta es el total final impreso en la boleta.
+                - productoSugeridoId: el id del CATÁLOGO que sea la misma marca, sabor y tamaño. Las boletas abrevian
+                  (ejemplo: "KR 1.700 LT KOLITA X 6 UND" es la bebida Kolita de 1.7L; 0.625 ML significa 625 ml).
+                  "X 6 UND" indica unidadesPorPresentacion = 6. Si no estás seguro o el tamaño no coincide, usa null.
                 - No agregues texto fuera del JSON.
                 """;
+
+        String catalogo = productoRepository.findByActivoTrue().stream()
+                .map(p -> p.getId() + "|" + p.getNombre())
+                .collect(java.util.stream.Collectors.joining("\n"));
 
         Map<String, Object> body = Map.of(
                 "contents", List.of(
@@ -102,7 +112,7 @@ public class GeminiBoletaService {
                                                         "data", base64Data
                                                 )
                                         ),
-                                        Map.of("text", prompt)
+                                        Map.of("text", prompt + "\nCATÁLOGO (id|nombre):\n" + catalogo)
                                 )
                         )
                 ),
@@ -125,8 +135,12 @@ public class GeminiBoletaService {
                     .retrieve()
                     .body(String.class);
         } catch (RestClientResponseException e) {
+            int codigo = e.getStatusCode().value();
+            log.warn("Gemini respondió {}: {}", codigo, e.getResponseBodyAsString());
             throw new IllegalStateException(
-                    "Error de Gemini (" + e.getStatusCode().value() + "): " + e.getResponseBodyAsString(), e
+                    codigo == 429
+                            ? "La IA alcanzó su límite de uso. Espera un momento e inténtalo otra vez."
+                            : "La IA no pudo leer la boleta (error " + codigo + "). Inténtalo otra vez.", e
             );
         }
 
@@ -197,55 +211,30 @@ public class GeminiBoletaService {
                 }
             }
 
-            Producto match = buscarMejorCoincidencia(item.getDescripcionBoleta(), activos);
-            if (match != null) {
-                item.setProductoSugeridoId(match.getId());
-                item.setProductoSugeridoNombre(match.getNombre());
-            }
+            Producto match = activos.stream()
+                    .filter(p -> p.getId().equals(item.getProductoSugeridoId()))
+                    // La IA a veces devuelve un id equivocado: debe compartir al menos una palabra.
+                    .filter(p -> compartenPalabra(item.getDescripcionBoleta(), p.getNombre()))
+                    .findFirst()
+                    .orElse(null);
+            item.setProductoSugeridoId(match != null ? match.getId() : null);
+            item.setProductoSugeridoNombre(match != null ? match.getNombre() : null);
         }
     }
 
-    private Producto buscarMejorCoincidencia(String descripcion, List<Producto> productos) {
-        String descNorm = normalizar(descripcion);
-        if (descNorm.isBlank()) return null;
-
-        Producto mejor = null;
-        int mejorPuntaje = 0;
-
-        for (Producto p : productos) {
-            String prodNorm = normalizar(p.getNombre());
-            if (prodNorm.isBlank()) continue;
-
-            if (descNorm.contains(prodNorm) || prodNorm.contains(descNorm)) {
-                int puntaje = prodNorm.length() + 10;
-                if (puntaje > mejorPuntaje) {
-                    mejorPuntaje = puntaje;
-                    mejor = p;
-                }
-            } else {
-                String[] tokens = prodNorm.split("\\s+");
-                int coincidencias = 0;
-                for (String t : tokens) {
-                    if (t.length() >= 3 && descNorm.contains(t)) {
-                        coincidencias++;
-                    }
-                }
-                if (coincidencias >= 2 && coincidencias > mejorPuntaje) {
-                    mejorPuntaje = coincidencias;
-                    mejor = p;
-                }
-            }
-        }
-        return mejor;
+    private boolean compartenPalabra(String descripcion, String nombre) {
+        var palabras = new java.util.HashSet<>(palabras(descripcion));
+        palabras.retainAll(palabras(nombre));
+        return !palabras.isEmpty();
     }
 
-    private String normalizar(String s) {
-        if (s == null) return "";
-        return Normalizer.normalize(s, Normalizer.Form.NFD)
-                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9\\s]", " ")
-                .replaceAll("\\s+", " ")
-                .trim();
+    private java.util.List<String> palabras(String texto) {
+        if (texto == null) return java.util.List.of();
+        String limpio = java.text.Normalizer.normalize(texto, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT);
+        return java.util.Arrays.stream(limpio.split("[^a-z]+"))
+                .filter(p -> p.length() >= 3 && !java.util.Set.of("und", "con", "sin", "sabor", "bol", "pack").contains(p))
+                .toList();
     }
 }

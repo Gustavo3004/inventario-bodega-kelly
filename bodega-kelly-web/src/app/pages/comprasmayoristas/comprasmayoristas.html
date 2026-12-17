@@ -15,7 +15,7 @@
         <i class="bi bi-person-plus me-1"></i>Nuevo proveedor
       </button>
       <button type="button" class="btn-nueva-compra" (click)="$event.stopPropagation(); abrirModal()">
-        <i class="bi bi-plus-lg me-1"></i>Nueva compra
+        <i class="bi me-1" [class.bi-plus-lg]="!hayBorrador()" [class.bi-pencil-square]="hayBorrador()"></i>{{ hayBorrador() ? 'Continuar borrador' : 'Nueva compra' }}
       </button>
     </div>
   </header>
@@ -26,42 +26,44 @@
       type="search"
       placeholder="Buscar producto, mayorista o boleta..."
       [ngModel]="busqueda()"
-      (ngModelChange)="busqueda.set($event)"
+      (ngModelChange)="buscar($event)"
     />
   </div>
 
   <div class="cm-lista">
     @for (c of comprasFiltradas(); track c.id) {
       <article class="cm-card">
-        <div class="cm-card-top">
-          <div>
-            <div class="cm-mayorista">{{ c.mayorista }}</div>
-            <div class="cm-meta">
-              <i class="bi bi-calendar3 me-1"></i>{{ c.fecha }}
-              @if (c.nota) {
-                <span> · {{ c.nota }}</span>
-              }
-            </div>
+        <button type="button" class="cm-resumen" [attr.aria-expanded]="estaAbierta(c)" (click)="alternarCompra(c)">
+          <span class="cm-resumen-texto">
+            <span class="cm-mayorista">{{ c.mayorista }}</span>
+            <span class="cm-meta"><strong>{{ c.nota || 'Boleta N.' + c.numeroBoleta }}</strong><br>{{ formatearFechaVisual(c.fecha) }} · {{ c.items.length }} {{ c.items.length === 1 ? 'producto' : 'productos' }}</span>
+          </span>
+          <span class="cm-total">S/ {{ c.total | number:'1.2-2' }}</span>
+          <i class="bi cm-flecha" [class.bi-chevron-down]="!estaAbierta(c)" [class.bi-chevron-up]="estaAbierta(c)"></i>
+        </button>
+
+        @if (estaAbierta(c)) {
+          <div class="cm-items">
+            @for (it of c.items; track it.producto + '-' + $index) {
+              <div class="cm-item-row">
+                <span><strong>{{ it.unidades }} und.</strong> · {{ it.producto }}</span>
+                <strong class="cm-monto">S/ {{ it.costoPaquete | number:'1.2-2' }}</strong>
+              </div>
+            }
           </div>
-          <div class="cm-right">
-            <span class="cm-total">S/ {{ c.total | number:'1.2-2' }}</span>
-            <button type="button" class="btn-del" (click)="$event.stopPropagation(); pedirConfirmarEliminarCompra(c)" title="Eliminar registro">
+          <div class="cm-card-acciones">
+            @if (nombresBoletas(c); as nombres) {
+              @if (nombres.length) {
+                <button type="button" class="cm-escanear" (click)="verBoleta(nombres)">
+                  <i class="bi bi-receipt"></i> {{ nombres.length === 1 ? 'Ver boleta' : 'Ver boletas (' + nombres.length + ')' }}
+                </button>
+              }
+            }
+            <button type="button" class="btn-del" (click)="$event.stopPropagation(); pedirConfirmarEliminarCompra(c)" aria-label="Eliminar registro">
               <i class="bi bi-trash3"></i>
             </button>
           </div>
-        </div>
-
-        <div class="cm-items">
-          @for (it of c.items; track it.producto + '-' + $index) {
-            <div class="cm-item-row">
-              <span>
-                <strong>{{ it.unidades }} und.</strong> · {{ it.producto }}
-                <small>(Paquete: S/ {{ it.costoPaquete | number:'1.2-2' }})</small>
-              </span>
-              <strong>S/ {{ it.costoPaquete | number:'1.2-2' }}</strong>
-            </div>
-          }
-        </div>
+        }
       </article>
     } @empty {
       <div class="cm-vacio">
@@ -140,129 +142,124 @@
 
   @if (mostrarModalProveedor()) {
     <div class="cm-backdrop" (click)="cerrarModalProveedor()">
-      <div class="cm-modal cm-modal-sm" (click)="$event.stopPropagation()">
+      <div class="cm-modal cm-modal-sm cm-prov-form" (click)="$event.stopPropagation()">
         <div class="cm-modal-top">
           <h3>Nuevo proveedor</h3>
-          <button type="button" class="btn-close-x" (click)="cerrarModalProveedor()" title="Cerrar ventana">
+          <button type="button" class="btn-close-x" (click)="cerrarModalProveedor()" aria-label="Cerrar">
             <i class="bi bi-x-lg"></i>
           </button>
+        </div>
+
+        <div class="cm-prov-vista">
+          <span class="cm-prov-avatar">
+            @if (nuevoProveedorNombre().trim()) {
+              {{ nuevoProveedorNombre().trim().charAt(0) }}
+            } @else {
+              <i class="bi bi-truck"></i>
+            }
+          </span>
+          <strong>{{ nuevoProveedorNombre().trim() || '¿A quién le compras?' }}</strong>
+          <small>{{ nuevoProveedorReferencia().trim() || 'Sin rubro todavía' }}</small>
         </div>
 
         @if (errorProveedorMsg()) {
           <div class="cm-error">{{ errorProveedorMsg() }}</div>
         }
 
-        <label>Nombre del proveedor *</label>
-        <input
-          type="text"
-          placeholder="Ej. Distribuidora Norte"
-          [ngModel]="nuevoProveedorNombre()"
-          (ngModelChange)="nuevoProveedorNombre.set($event)"
-        />
-
-        <label>Teléfono / WhatsApp</label>
-        <input
-          type="text"
-          placeholder="Opcional"
-          [ngModel]="nuevoProveedorTelefono()"
-          (ngModelChange)="nuevoProveedorTelefono.set($event)"
-        />
-
-        <label>Referencia / Rubro</label>
-        <input
-          type="text"
-          placeholder="Ej. Bebidas, abarrotes o snacks"
-          [ngModel]="nuevoProveedorReferencia()"
-          (ngModelChange)="nuevoProveedorReferencia.set($event)"
-        />
-
-        <div class="cm-modal-actions mt-3">
-          <button type="button" class="btn-bw-outline flex1" (click)="cerrarModalProveedor()">Cancelar</button>
-          <button
-            type="button"
-            class="btn-add-prod flex1"
-            [disabled]="guardandoProveedor()"
-            (click)="guardarNuevoProveedor()"
-          >
-            {{ guardandoProveedor() ? 'Guardando...' : 'Guardar proveedor' }}
-          </button>
+        <label for="provNombre">Nombre *</label>
+        <div class="cm-icono">
+          <i class="bi bi-person"></i>
+          <input id="provNombre" type="text" autocapitalize="words" autocomplete="off" placeholder="Ej. Señor Ángel"
+            [ngModel]="nuevoProveedorNombre()" (ngModelChange)="nuevoProveedorNombre.set($event)" />
         </div>
+
+        <label for="provTel">Teléfono / WhatsApp <em>opcional</em></label>
+        <div class="cm-icono">
+          <i class="bi bi-whatsapp"></i>
+          <input id="provTel" type="tel" inputmode="tel" placeholder="999 999 999"
+            [ngModel]="nuevoProveedorTelefono()" (ngModelChange)="nuevoProveedorTelefono.set($event)" />
+        </div>
+
+        <label for="provRubro">Rubro <em>opcional</em></label>
+        <div class="cm-rubros">
+          @for (r of ['Abarrotes', 'Bebidas', 'Snacks', 'Lácteos', 'Limpieza', 'Golosinas']; track r) {
+            <button type="button" [class.activo]="nuevoProveedorReferencia() === r"
+              (click)="nuevoProveedorReferencia.set(nuevoProveedorReferencia() === r ? '' : r)">{{ r }}</button>
+          }
+        </div>
+        <div class="cm-icono">
+          <i class="bi bi-tag"></i>
+          <input id="provRubro" type="text" placeholder="O escribe otro"
+            [ngModel]="nuevoProveedorReferencia()" (ngModelChange)="nuevoProveedorReferencia.set($event)" />
+        </div>
+
+        <button type="button" class="cm-guardar-prov"
+          [disabled]="guardandoProveedor() || !nuevoProveedorNombre().trim()" (click)="guardarNuevoProveedor()">
+          <i class="bi bi-check-lg"></i> {{ guardandoProveedor() ? 'Guardando…' : 'Guardar proveedor' }}
+        </button>
       </div>
     </div>
   }
 
   @if (mostrarModal()) {
     <div class="cm-backdrop" (click)="cerrarTodoDesplegable()">
-      <div class="cm-modal" (click)="cerrarTodoDesplegable()">
+      <div class="cm-modal cm-hoja" (click)="cerrarTodoDesplegable()">
         <div class="cm-modal-top">
-          <h3>Registrar compra mayorista</h3>
+          <h3>Nueva compra <small>{{ notaCompra() }}</small></h3>
           <button type="button" class="btn-close-x" (click)="cerrarModal()" title="Cerrar ventana">
             <i class="bi bi-x-lg"></i>
           </button>
         </div>
 
-        @if (errorMsg()) {
-          <div class="cm-error">{{ errorMsg() }}</div>
+        @if (borradorRecuperado()) {
+          <div class="cm-borrador">
+            <span><i class="bi bi-clock-history"></i> Borrador recuperado</span>
+            @if (boletaSinLeer() >= 0 && !leyendoBoleta()) {
+              <button type="button" (click)="releerBoleta()">Leer boleta</button>
+            }
+            <button type="button" (click)="$event.stopPropagation(); descartarBorrador()">Descartar</button>
+          </div>
         }
 
-        <div class="cm-grid-2">
-          <div class="cm-prod-search" (click)="$event.stopPropagation()">
-            <div class="cm-prod-head">
-              <label class="cm-mini-label">Mayorista / Proveedor *</label>
-              @if (mostrarListaProveedores()) {
-                <button
-                  type="button"
-                  class="cm-cerrar-lista"
-                  (mousedown)="$event.preventDefault(); cerrarListaProveedores()"
-                >
-                  Cerrar lista
-                </button>
+        <section class="cm-scan">
+          @if (archivos().length) {
+            <div class="cm-boletas">
+              @for (foto of archivos(); track $index; let k = $index) {
+                <span>
+                  <i class="bi bi-receipt"></i> Boleta {{ k + 1 }}
+                  <button type="button" [disabled]="leyendoBoleta()" [attr.aria-label]="'Quitar boleta ' + (k + 1)" (click)="$event.stopPropagation(); quitarBoleta(k)">
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                </span>
+              }
+              @if (!borradorRecuperado() && boletaSinLeer() >= 0 && !leyendoBoleta()) {
+                <button type="button" class="cm-releer" (click)="releerBoleta()">Leer de nuevo</button>
               }
             </div>
-
-            <div
-              class="cm-input-lupa-box"
-              [class.cm-input-lupa-activa]="mostrarListaProveedores()"
-              (click)="abrirListaProveedores(provInput)"
-            >
-              <input
-                #provInput
-                type="text"
-                placeholder="Buscar o elegir proveedor..."
-                [ngModel]="mayorista()"
-                (focus)="abrirListaProveedores()"
-                (ngModelChange)="onEscribirProveedor($event)"
-              />
-              <button
-                type="button"
-                class="cm-lupa-btn"
-                title="Mostrar proveedores"
-                (mousedown)="$event.preventDefault();$event.stopPropagation(); abrirListaProveedores(provInput)"
-              >
-                <i class="bi bi-search"></i>
-              </button>
+          }
+          @if (leyendoBoleta()) {
+            <p class="cm-scan-estado"><span class="cm-spinner"></span>Leyendo boleta{{ progresoLectura() }}…</p>
+          } @else {
+            <div class="cm-escanear-fila">
+              <label class="cm-escanear cm-escanear-principal">
+                <i class="bi bi-camera"></i> {{ archivos().length ? 'Sumar otra boleta' : 'Escanear boleta' }}
+                <input type="file" accept="image/*" capture="environment" hidden (change)="onFotoBoleta($event)" />
+              </label>
+              <label class="cm-escanear">
+                <i class="bi bi-images"></i> Galería
+                <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden (change)="onFotoBoleta($event)" />
+              </label>
             </div>
+          }
+        </section>
 
-            @if (mostrarListaProveedores()) {
-              <div class="cm-sugerencias">
-                @for (prov of proveedoresFiltrados(); track prov.id) {
-                  <button
-                    type="button"
-                    class="cm-sugerencia-item"
-                    (mousedown)="$event.preventDefault(); seleccionarProveedorLista(prov)"
-                  >
-                    <span>{{ prov.nombre }}</span>
-                    @if (prov.referencia) {
-                      <small>{{ prov.referencia }}</small>
-                    }
-                  </button>
-                } @empty {
-                  <div class="cm-sugerencia-vacia">
-                    Sin proveedores coincidentes
-                  </div>
-                }
-              </div>
-            }
+        <div class="cm-grid-2">
+          <div>
+            <label>Proveedor *</label>
+            <button type="button" class="cm-campo" (click)="$event.stopPropagation(); abrirSelectorProveedor()">
+              <span [class.cm-vacio-txt]="!mayorista()">{{ mayorista() || 'Elegir' }}</span>
+              <i class="bi bi-chevron-down"></i>
+            </button>
           </div>
 
           <div>
@@ -280,93 +277,43 @@
           </div>
         </div>
 
-        <label>Número de boleta</label>
-        <input
-          type="text"
-          class="cm-boleta-readonly"
-          [ngModel]="notaCompra()"
-          readonly
-          tabindex="-1"
-          (mousedown)="$event.preventDefault()"
-        />
+        <h4 class="cm-seccion">Productos <span>{{ itemsBorrador().length }}</span></h4>
 
-        <div class="cm-items-header">
-          <span>Productos comprados ({{ itemsBorrador().length }})</span>
-          <button type="button" class="btn-add-prod btn-sm" (click)="$event.stopPropagation(); agregarFilaItem()">
-            <i class="bi bi-plus-lg me-1"></i>Agregar producto
-          </button>
-        </div>
-
-        @for (item of itemsBorrador(); track item.uid; let i = $index) {
-          <div class="cm-draft-row">
-            <div class="cm-prod-search" (click)="$event.stopPropagation()">
-              <div class="cm-prod-head">
-                <label class="cm-mini-label">Producto #{{ i + 1 }} *</label>
-                @if (filaBuscandoUid() === item.uid) {
-                  <button
-                    type="button"
-                    class="cm-cerrar-lista"
-                    (mousedown)="$event.preventDefault(); cerrarBuscadorSiAbierto()"
-                  >
-                    Cerrar lista
-                  </button>
-                }
-              </div>
-
-              <div
-                class="cm-input-lupa-box"
-                [class.cm-input-lupa-activa]="filaBuscandoUid() === item.uid"
-                (click)="activarReemplazoProducto(item.uid, prodInput)"
-              >
-                <input
-                  #prodInput
-                  type="text"
-                  placeholder="Buscar nombre de producto..."
-                  [ngModel]="item.producto"
-                  (focus)="abrirBuscadorFila(item.uid)"
-                  (ngModelChange)="onEscribirProducto(item.uid, $event)"
-                />
-                <button
-                  type="button"
-                  class="cm-lupa-btn"
-                  title="Buscar o reemplazar producto"
-                  (mousedown)="$event.preventDefault();$event.stopPropagation(); activarReemplazoProducto(item.uid, prodInput)"
-                >
-                  <i class="bi bi-search"></i>
-                </button>
-              </div>
-
-              @if (filaBuscandoUid() === item.uid) {
-                <div class="cm-sugerencias">
-                  @for (prod of obtenerSugerenciasFila(item.uid, item.producto); track prod.nombre) {
-                    <button
-                      type="button"
-                      class="cm-sugerencia-item"
-                      (mousedown)="$event.preventDefault(); seleccionarProductoBD(item.uid, prod)"
-                    >
-                      <span>{{ prod.nombre }}</span>
-                      @if (prod.costoPaquete > 0) {
-                        <small>{{ prod.unidades }} und. · S/ {{ prod.costoPaquete | number:'1.2-2' }}</small>
-                      }
-                    </button>
-                  } @empty {
-                    <div class="cm-sugerencia-vacia">
-                      @if (productosBD().length === 0) {
-                        Sin productos cargados de BD (puedes escribir el nombre directo)
-                      } @else {
-                        Sin coincidencias (se guardará el nombre escrito)
-                      }
-                    </div>
-                  }
-                </div>
+        <div class="cm-productos">
+          @if (diferencia(); as d) {
+            <div class="cm-aviso">
+              <p><i class="bi bi-exclamation-triangle-fill"></i>
+                Los productos suman <strong>S/ {{ d.suma | number:'1.2-2' }}</strong>
+                ({{ d.falta > 0 ? 'faltan' : 'sobran' }} S/ {{ (d.falta > 0 ? d.falta : -d.falta) | number:'1.2-2' }})
+              </p>
+              @if (d.igv) {
+                <button type="button" (click)="sumarIgvALineas()">Sumar IGV (18%) a cada producto</button>
+              } @else {
+                <button type="button" (click)="recalcularTotalDesdeFilas()">Usar S/ {{ d.suma | number:'1.2-2' }} como total</button>
               }
             </div>
+          }
+        @for (item of itemsBorrador(); track item.uid; let i = $index) {
+          <div class="cm-draft-row">
+            <label class="cm-mini-label">Producto {{ i + 1 }}</label>
+            <button type="button" class="cm-campo" (click)="$event.stopPropagation(); abrirSelectorProducto(item.uid)">
+              <span [class.cm-vacio-txt]="!item.producto">{{ item.producto || 'Buscar producto' }}</span>
+              <i class="bi" [class.bi-search]="!item.producto" [class.bi-pencil]="item.producto"></i>
+            </button>
+
+            @if (item.textoBoleta) {
+              <small class="cm-leido"><i class="bi bi-receipt"></i> {{ item.textoBoleta }}</small>
+              @if (!item.productoId) {
+                <small class="cm-alerta-fila"><i class="bi bi-exclamation-circle"></i> Elige un producto para que sume stock</small>
+              }
+            }
 
             <div class="cm-draft-nums">
               <div>
                 <label class="cm-mini-label">Unidades</label>
                 <input
                   type="number"
+                  inputmode="numeric"
                   min="0"
                   step="1"
                   [ngModel]="item.unidades"
@@ -374,54 +321,103 @@
                 />
               </div>
               <div>
-                <label class="cm-mini-label">Costo paquete (S/)</label>
+                <label class="cm-mini-label">Importe (S/)</label>
                 <input
                   type="number"
+                  inputmode="decimal"
                   min="0"
                   step="0.10"
                   [ngModel]="item.costoPaquete"
                   (ngModelChange)="onCambiarCosto(item.uid, $event)"
                 />
               </div>
-              <button
-                type="button"
-                class="btn-vaciar-fila"
-                title="Limpiar fila"
-                aria-label="Limpiar fila"
-                (click)="$event.stopPropagation(); vaciarFilaItem(item.uid, prodInput)"
-              >
-                <i class="bi bi-brush"></i>
+              <button type="button" class="btn-quitar-fila" aria-label="Quitar producto" title="Quitar producto"
+                (click)="$event.stopPropagation(); quitarFilaItem(item.uid)">
+                <i class="bi bi-trash3"></i>
               </button>
             </div>
           </div>
         }
 
-        <div class="cm-total-box cm-total-centrado">
-          <div class="cm-total-top">
-            <label for="totalCompraInput" class="cm-total-label">Total compra (S/)</label>
-            @if (totalEditadoManualmente()) {
-              <button type="button" class="cm-link-auto" (click)="recalcularTotalDesdeFilas()">
-                Calcular automático
-              </button>
-            } @else {
-              <span class="cm-auto-tag">Automático</span>
-            }
-          </div>
-          <input
-            id="totalCompraInput"
-            type="number"
-            min="0"
-            step="0.10"
-            class="cm-total-input"
-            [ngModel]="totalCompra()"
-            (ngModelChange)="onCambiarTotalManual($event)"
-          />
+        <button type="button" class="cm-agregar" (click)="$event.stopPropagation(); agregarFilaItem()">
+          <i class="bi bi-plus-lg"></i> Agregar producto
+        </button>
         </div>
 
-        <div class="cm-modal-actions">
-          <button type="button" class="btn-bw-outline flex1" (click)="cerrarModal()">Cancelar</button>
-          <button type="button" class="btn-bw-solid flex1" (click)="guardarCompra()">Guardar compra</button>
+        <footer class="cm-pie">
+          @if (errorMsg()) {
+            <div class="cm-error">{{ errorMsg() }}</div>
+          }
+          <div class="cm-pie-fila">
+            <label class="cm-pie-total">
+              <span>Total S/</span>
+              <input id="totalCompraInput" type="number" inputmode="decimal" min="0" step="0.10"
+                class="cm-total-input" [ngModel]="totalCompra()" (ngModelChange)="onCambiarTotalManual($event)" />
+            </label>
+            <button type="button" class="btn-bw-solid" [disabled]="leyendoBoleta() || guardandoCompra()" (click)="guardarCompra()">
+              {{ guardandoCompra() ? 'Guardando…' : 'Guardar' }}
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  }
+
+  @if (selector(); as sel) {
+    <div class="cm-selector-fondo" (click)="$event.stopPropagation(); cerrarSelector()">
+      <div class="cm-panel" role="dialog" (click)="$event.stopPropagation()">
+        <div class="cm-panel-top">
+          <h3>{{ sel.tipo === 'proveedor' ? 'Elegir proveedor' : 'Elegir producto' }}</h3>
+          <button type="button" class="btn-close-x" (click)="cerrarSelector()" aria-label="Cerrar">
+            <i class="bi bi-x-lg"></i>
+          </button>
         </div>
+        <div class="cm-panel-buscar">
+          <i class="bi bi-search"></i>
+          <input type="search" autocomplete="off"
+            [placeholder]="sel.tipo === 'proveedor' ? 'Nombre o rubro' : 'Ej. zuko piña'"
+            [ngModel]="selectorTexto()" (ngModelChange)="selectorTexto.set($event)" />
+        </div>
+        <div class="cm-panel-lista">
+          @if (sel.tipo === 'proveedor') {
+            @for (p of proveedoresSelector(); track p.prov.id; let i = $index) {
+              <button type="button" class="cm-opcion" [class.cm-opcion-activa]="p.prov.id === proveedorId()" (click)="elegirProveedor(p.prov)">
+                <span class="cm-avatar">{{ p.prov.nombre.charAt(0) }}</span>
+                <span class="cm-opcion-texto">
+                  <strong>{{ p.prov.nombre }}</strong>
+                  <small>
+                    @if (p.ultima) { Última compra {{ formatearFechaVisual(p.ultima) }} } @else { Sin compras aún }
+                  </small>
+                </span>
+                @if (i === 0 && p.ultima && !selectorTexto()) { <span class="cm-etiqueta">Reciente</span> }
+              </button>
+            } @empty {
+              <p class="cm-panel-vacio">No hay proveedores con ese nombre.</p>
+            }
+          } @else {
+            @for (grupo of gruposProducto(); track grupo.titulo) {
+              <h4>{{ grupo.titulo }}</h4>
+              @for (prod of grupo.productos; track prod.nombre) {
+                <button type="button" class="cm-opcion" (click)="elegirProducto(prod)">
+                  <span class="cm-opcion-texto">
+                    <strong>{{ prod.nombre }}</strong>
+                    @if (prod.costoPaquete > 0) {
+                      <small>{{ prod.unidades }} und. · S/ {{ prod.costoPaquete | number:'1.2-2' }}</small>
+                    }
+                  </span>
+                  <i class="bi bi-plus-circle"></i>
+                </button>
+              }
+            } @empty {
+              <p class="cm-panel-vacio">No encontré ese producto.</p>
+            }
+          }
+        </div>
+        @if (selectorTexto().trim()) {
+          <button type="button" class="cm-usar-texto" (click)="usarTextoEscrito()">
+            Usar “{{ selectorTexto().trim() }}” tal cual
+          </button>
+        }
       </div>
     </div>
   }
@@ -464,3 +460,50 @@
     <div class="cm-toast"><i class="bi bi-check-circle me-1"></i>{{ exitoMsg() }}</div>
   }
 </div>
+@if (vistaBoleta(); as vista) {
+  <div class="cm-visor" (click)="cerrarBoleta()">
+    <div class="cm-visor-caja" role="dialog" (click)="$event.stopPropagation()">
+      <div class="cm-visor-barra">
+        <h3>{{ vista.nombres.length > 1 ? 'Boleta ' + (vista.indice + 1) + ' de ' + vista.nombres.length : 'Boleta' }}</h3>
+        <button type="button" class="btn-close-x" (click)="cerrarBoleta()" aria-label="Cerrar">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+      @if (vista.pdf) {
+        <iframe [src]="vista.segura" title="Boleta"></iframe>
+        <a class="cm-visor-expandir" [href]="vista.segura" target="_blank"><i class="bi bi-arrows-fullscreen"></i> Expandir PDF</a>
+      } @else {
+        <div class="cm-visor-foto" (click)="ofrecerExpandir.set(!ofrecerExpandir())">
+          <img [src]="vista.url" alt="Boleta del proveedor" />
+          @if (ofrecerExpandir()) {
+            <button type="button" class="cm-visor-expandir cm-visor-centro" (click)="$event.stopPropagation(); expandirBoleta()">
+              <i class="bi bi-arrows-fullscreen"></i> Expandir imagen
+            </button>
+          }
+        </div>
+        <small class="cm-visor-pista">Toca la imagen para ampliarla</small>
+      }
+      @if (vista.nombres.length > 1) {
+        <div class="cm-visor-pasar">
+          <button type="button" [disabled]="vista.indice === 0" (click)="verBoleta(vista.nombres, vista.indice - 1)">
+            <i class="bi bi-chevron-left"></i> Anterior
+          </button>
+          <button type="button" [disabled]="vista.indice === vista.nombres.length - 1" (click)="verBoleta(vista.nombres, vista.indice + 1)">
+            Siguiente <i class="bi bi-chevron-right"></i>
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+  @if (boletaExpandida()) {
+    <div class="cm-grande" [class.cm-grande-zoom]="boletaZoom()">
+      <div class="cm-grande-scroll" (click)="boletaZoom.set(!boletaZoom())">
+        <img [src]="vista.url" alt="Boleta ampliada" />
+      </div>
+      <button type="button" class="btn-close-x cm-grande-x" (click)="boletaExpandida.set(false)" aria-label="Cerrar imagen ampliada">
+        <i class="bi bi-x-lg"></i>
+      </button>
+      <span class="cm-grande-pista">{{ boletaZoom() ? 'Desliza para moverte · toca para alejar' : 'Toca para acercar' }}</span>
+    </div>
+  }
+}

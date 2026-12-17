@@ -58,6 +58,7 @@ public class CompraMayoristaService {
                 .mayorista(nombreMayorista)
                 .fechaCompra(req.fecha() != null ? req.fecha() : LocalDate.now())
                 .nota(notaFinal)
+                .archivoBoleta(req.archivoBoleta())
                 .totalCompra(BigDecimal.ZERO)
                 .build();
 
@@ -174,7 +175,8 @@ public class CompraMayoristaService {
                 c.getFechaCompra(),
                 c.getNota(),
                 c.getTotalCompra(),
-                detalles
+                detalles,
+                c.getArchivoBoleta()
         );
     }
 }

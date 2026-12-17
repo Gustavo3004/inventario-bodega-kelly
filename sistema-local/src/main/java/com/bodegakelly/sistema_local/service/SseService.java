@@ -11,10 +11,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Service
 public class SseService {
 
+    private static final int MAX_CONEXIONES = 100;
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
     public SseEmitter suscribir() {
         SseEmitter emitter = new SseEmitter(0L);
+        // El canal es público (EventSource no envía token): se limita para que nadie agote el servidor.
+        while (emitters.size() >= MAX_CONEXIONES) {
+            emitters.remove(0).complete();
+        }
         emitters.add(emitter);
 
         emitter.onCompletion(() -> emitters.remove(emitter));
