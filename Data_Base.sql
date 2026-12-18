@@ -2717,3 +2717,35 @@ INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, co
 ('Pañuelos Desechables Nayra Paquete x6u', (SELECT id FROM categorias WHERE nombre = 'Papel Higiénico y Toalla' LIMIT 1), 'PAQUETE', 1, 2.60, 2.60, 3.50, 0, 6, TRUE),
 ('Toallitas Húmedas Goto Kids Pote x25u', (SELECT id FROM categorias WHERE nombre = 'Pañales y Toallas Higiénicas' LIMIT 1), 'UNIDAD', 1, 3.50, 3.50, 5.50, 0, 4, TRUE),
 ('Toallitas Húmedas Tuinies Paquete x100u', (SELECT id FROM categorias WHERE nombre = 'Pañales y Toallas Higiénicas' LIMIT 1), 'UNIDAD', 1, 7.50, 7.50, 10.50, 0, 3, TRUE);
+
+UPDATE productos SET codigo_barras = '7401005909856' WHERE nombre = 'Agua San Carlos 500ml';
+UPDATE productos SET codigo_barras = '7751271013109' WHERE nombre = 'Leche en Polvo Gloria Lata 800g';
+UPDATE productos SET codigo_barras = '7750168002240' WHERE nombre = 'Galleta Oreo Chocolate 36g';
+UPDATE productos SET codigo_barras = '7750151007368' WHERE nombre = 'Mantequilla Laive con Sal Barra 90g';
+UPDATE productos SET codigo_barras = '7750670000758' WHERE nombre = 'Pulp Durazno 1L';
+
+INSERT INTO categorias (nombre, categoria_padre_id)
+SELECT * FROM (
+  SELECT 'Medicamentos y Botica' AS nombre, NULL AS categoria_padre_id
+) AS nueva_cat;
+
+INSERT INTO categorias (nombre, categoria_padre_id)
+SELECT * FROM (
+  SELECT 'Mascotas' AS nombre, NULL AS categoria_padre_id
+) AS nueva_cat;
+
+INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, costo_paquete, costo_compra_actual, precio_venta_actual, stock_actual, stock_minimo, activo) VALUES
+('Buscopina Compositum N Caja', (SELECT id FROM categorias WHERE nombre = 'Medicamentos y Botica' LIMIT 1), 'UNIDAD', 1, 9.00, 9.00, 13.00, 0, 3, TRUE),
+('Repriman 500mg Caja', (SELECT id FROM categorias WHERE nombre = 'Medicamentos y Botica' LIMIT 1), 'UNIDAD', 1, 6.00, 6.00, 9.00, 0, 3, TRUE),
+('Chicle Tattoo Coleccionables Pote 450g', (SELECT id FROM categorias WHERE nombre = 'Caramelos y Chupetes' LIMIT 1), 'UNIDAD', 100, 25.00, 0.25, 0.50, 0, 20, TRUE),
+('Té Nonilax Salvacol Mix Caja', (SELECT id FROM categorias WHERE nombre = 'Desayunos (Café, Té, Avena, Cocoa)' LIMIT 1), 'UNIDAD', 12, 24.00, 2.00, 2.80, 0, 5, TRUE),
+('Alimento para Perros Ricocan Bolsa 1kg', (SELECT id FROM categorias WHERE nombre = 'Mascotas' LIMIT 1), 'UNIDAD', 1, 6.00, 6.00, 8.50, 0, 3, TRUE);
+
+INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, costo_paquete, costo_compra_actual, precio_venta_actual, stock_actual, stock_minimo, activo) VALUES
+('Chao NF Antigripal Sobre 2 Tabletas', (SELECT id FROM categorias WHERE nombre = 'Medicamentos y Botica' LIMIT 1), 'UNIDAD', 1, 1.40, 1.40, 2.00, 0, 5, TRUE),
+('Panadol Antigripal NF Sobre 2 Tabletas', (SELECT id FROM categorias WHERE nombre = 'Medicamentos y Botica' LIMIT 1), 'UNIDAD', 1, 1.70, 1.70, 2.40, 0, 5, TRUE),
+('Panadol 500mg Tableta', (SELECT id FROM categorias WHERE nombre = 'Medicamentos y Botica' LIMIT 1), 'UNIDAD', 10, 7.00, 0.70, 1.00, 0, 10, TRUE),
+('Doloral 400mg Ibuprofeno Blíster 4 Tabletas', (SELECT id FROM categorias WHERE nombre = 'Medicamentos y Botica' LIMIT 1), 'UNIDAD', 1, 2.80, 2.80, 4.00, 0, 5, TRUE),
+('Alimento para Perro Mimaskot Adulto Bolsa 1kg', (SELECT id FROM categorias WHERE nombre = 'Mascotas' LIMIT 1), 'UNIDAD', 1, 9.50, 9.50, 12.90, 0, 3, TRUE),
+('Alimento para Gato Mimaskot Adulto Bolsa 1kg', (SELECT id FROM categorias WHERE nombre = 'Mascotas' LIMIT 1), 'UNIDAD', 1, 11.00, 11.00, 14.90, 0, 3, TRUE),
+('Alimento para Gato Ricocat Adulto Bolsa 1kg', (SELECT id FROM categorias WHERE nombre = 'Mascotas' LIMIT 1), 'UNIDAD', 1, 11.00, 11.00, 14.90, 0, 3, TRUE);

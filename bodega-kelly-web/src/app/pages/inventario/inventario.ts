@@ -59,6 +59,13 @@ export class Inventario implements OnInit, OnDestroy {
   escanerNuevoAbierto: boolean = false;
   buscandoDatosExternos: boolean = false;
   avisoDatoExterno: string = '';
+  completarCodigosAbierto: boolean = false;
+  pendientesCodigoBarras: any[] = [];
+  indicePendiente: number = 0;
+  escanerCompletarAbierto: boolean = false;
+  avisoCompletarCodigo: string = '';
+  guardandoCompletarCodigo: boolean = false;
+  catalogoCompletoProductos: any[] = [];
   mostrarPaqueteNuevo: boolean = false;
   precioVentaNuevoTexto: string = '';
   formNuevo: {
@@ -85,15 +92,19 @@ export class Inventario implements OnInit, OnDestroy {
     costoCompraActual: number;
     precioVentaActual: number;
     stockActual: number | null;
+    codigoBarras: string;
   } = {
     nombre: '',
     unidadesPaquete: 1,
     costoPaquete: 0,
     costoCompraActual: 0,
     precioVentaActual: 0,
-    stockActual: 0
+    stockActual: 0,
+    codigoBarras: ''
   };
   guardandoEdicion: boolean = false;
+  escanerEditarAbierto: boolean = false;
+  avisoCodigoEdit: string = '';
 
   productoAEliminar: any = null;
   eliminando: boolean = false;
@@ -183,6 +194,16 @@ export class Inventario implements OnInit, OnDestroy {
     this.api.listarCategorias().subscribe({
       next: (data) => {
         this.categorias = Array.isArray(data) ? data : [];
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.cdr.detectChanges();
+      }
+    });
+
+    this.api.listarTodosLosProductos().subscribe({
+      next: (data) => {
+        this.catalogoCompletoProductos = Array.isArray(data) ? data : [];
         this.cdr.detectChanges();
       },
       error: () => {
@@ -389,7 +410,8 @@ export class Inventario implements OnInit, OnDestroy {
     this.formNuevo.codigoBarras = codigo;
     this.avisoDatoExterno = '';
 
-    const yaExiste = this.productos.find(p => !!p.codigoBarras && p.codigoBarras.trim() === codigo.trim());
+    const baseNuevo = this.catalogoCompletoProductos.length ? this.catalogoCompletoProductos : this.productos;
+    const yaExiste = baseNuevo.find(p => !!p.codigoBarras && p.codigoBarras.trim() === codigo.trim());
     if (yaExiste) {
       this.avisoDatoExterno = `Ojo: este código ya pertenece a "${yaExiste.nombre}".`;
       this.cdr.detectChanges();
@@ -417,6 +439,88 @@ export class Inventario implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       }
     });
+  }
+
+  get productosSinCodigo(): any[] {
+    const base = this.catalogoCompletoProductos.length ? this.catalogoCompletoProductos : this.productos;
+    return base.filter(p => !p.codigoBarras || !String(p.codigoBarras).trim());
+  }
+
+  get productoActualPendiente(): any {
+    return this.pendientesCodigoBarras[this.indicePendiente] ?? null;
+  }
+
+  abrirCompletarCodigos(): void {
+    this.pendientesCodigoBarras = this.productosSinCodigo.slice();
+    this.indicePendiente = 0;
+    this.avisoCompletarCodigo = '';
+    this.completarCodigosAbierto = this.pendientesCodigoBarras.length > 0;
+    this.cdr.detectChanges();
+  }
+
+  cerrarCompletarCodigos(): void {
+    this.completarCodigosAbierto = false;
+    this.escanerCompletarAbierto = false;
+    this.cdr.detectChanges();
+  }
+
+  abrirEscanerCompletar(): void {
+    this.avisoCompletarCodigo = '';
+    this.escanerCompletarAbierto = true;
+    this.cdr.detectChanges();
+  }
+
+  alEscanearCompletar(codigo: string): void {
+    this.escanerCompletarAbierto = false;
+    const limpio = codigo.trim();
+    const producto = this.productoActualPendiente;
+    if (!producto || !limpio) {
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const base = this.catalogoCompletoProductos.length ? this.catalogoCompletoProductos : this.productos;
+    const yaExiste = base.find(p => p.id !== producto.id && !!p.codigoBarras && String(p.codigoBarras).trim() === limpio);
+    if (yaExiste) {
+      this.avisoCompletarCodigo = `Ese código ya pertenece a "${yaExiste.nombre}". Prueba escanear de nuevo.`;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    this.guardandoCompletarCodigo = true;
+    this.avisoCompletarCodigo = '';
+    this.cdr.detectChanges();
+
+    this.api.actualizarPrecioStockProducto(producto.id, { ...producto, codigoBarras: limpio }).subscribe({
+      next: () => {
+        producto.codigoBarras = limpio;
+        const enListaVisible = this.productos.find(p => p.id === producto.id);
+        if (enListaVisible) enListaVisible.codigoBarras = limpio;
+        const enCatalogoCompleto = this.catalogoCompletoProductos.find(p => p.id === producto.id);
+        if (enCatalogoCompleto) enCatalogoCompleto.codigoBarras = limpio;
+        this.guardandoCompletarCodigo = false;
+        this.siguientePendiente();
+      },
+      error: (err) => {
+        this.guardandoCompletarCodigo = false;
+        this.avisoCompletarCodigo = typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo guardar el código, intenta de nuevo.';
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  saltarPendiente(): void {
+    this.siguientePendiente();
+  }
+
+  private siguientePendiente(): void {
+    this.avisoCompletarCodigo = '';
+    this.indicePendiente++;
+    if (this.indicePendiente >= this.pendientesCodigoBarras.length) {
+      this.completarCodigosAbierto = false;
+      this.mostrarExito('Listo, revisaste todos los productos pendientes.');
+    }
+    this.cdr.detectChanges();
   }
 
   crearNuevoProducto(seguirAgregando: boolean = false): void {
@@ -469,6 +573,14 @@ export class Inventario implements OnInit, OnDestroy {
     if (isNaN(stockNum) || !Number.isInteger(stockNum) || stockNum <= 0) {
       this.mostrarError('El stock inicial es obligatorio y debe ser mayor a 0.');
       return;
+    }
+    if (codigoLimpio) {
+      const baseCrear = this.catalogoCompletoProductos.length ? this.catalogoCompletoProductos : this.productos;
+      const yaExisteCrear = baseCrear.find(p => !!p.codigoBarras && p.codigoBarras.trim() === codigoLimpio);
+      if (yaExisteCrear) {
+        this.mostrarError(`Ese código ya pertenece a "${yaExisteCrear.nombre}".`);
+        return;
+      }
     }
 
     const padreActual = this.formNuevo.categoriaPadreId;
@@ -537,9 +649,39 @@ export class Inventario implements OnInit, OnDestroy {
       costoPaquete: this.parsearMonto(producto.costoPaquete),
       costoCompraActual: costoU,
       precioVentaActual: precioV,
-      stockActual: Number(producto.stockActual ?? 0)
+      stockActual: Number(producto.stockActual ?? 0),
+      codigoBarras: producto.codigoBarras ?? ''
     };
     this.precioVentaEditTexto = precioV > 0 ? precioV.toFixed(2) : '';
+    this.avisoCodigoEdit = '';
+    this.escanerEditarAbierto = false;
+    this.cdr.detectChanges();
+  }
+
+  abrirEscanerEditar(): void {
+    this.avisoCodigoEdit = '';
+    this.escanerEditarAbierto = true;
+    this.cdr.detectChanges();
+  }
+
+  alEscanearEditar(codigo: string): void {
+    this.escanerEditarAbierto = false;
+    const limpio = codigo.trim();
+    if (!limpio || !this.productoEditando) {
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const base = this.catalogoCompletoProductos.length ? this.catalogoCompletoProductos : this.productos;
+    const yaExiste = base.find(p => p.id !== this.productoEditando.id && !!p.codigoBarras && String(p.codigoBarras).trim() === limpio);
+    if (yaExiste) {
+      this.avisoCodigoEdit = `Ese código ya pertenece a "${yaExiste.nombre}".`;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    this.avisoCodigoEdit = '';
+    this.formEdicion.codigoBarras = limpio;
     this.cdr.detectChanges();
   }
 
@@ -547,6 +689,8 @@ export class Inventario implements OnInit, OnDestroy {
     this.productoEditando = null;
     this.guardandoEdicion = false;
     this.mostrarPaqueteEdit = false;
+    this.escanerEditarAbierto = false;
+    this.avisoCodigoEdit = '';
     this.cargarDatos();
     this.cdr.detectChanges();
   }
@@ -589,6 +733,16 @@ export class Inventario implements OnInit, OnDestroy {
       return;
     }
 
+    const codigoEditLimpio = (this.formEdicion.codigoBarras || '').trim();
+    if (codigoEditLimpio) {
+      const base = this.catalogoCompletoProductos.length ? this.catalogoCompletoProductos : this.productos;
+      const yaExiste = base.find(p => p.id !== this.productoEditando.id && !!p.codigoBarras && String(p.codigoBarras).trim() === codigoEditLimpio);
+      if (yaExiste) {
+        this.mostrarError(`Ese código ya pertenece a "${yaExiste.nombre}".`);
+        return;
+      }
+    }
+
     this.guardandoEdicion = true;
     const payload = {
       ...this.productoEditando,
@@ -598,7 +752,8 @@ export class Inventario implements OnInit, OnDestroy {
       costoCompraActual: costoNum,
       precioVentaActual: precioNum,
       stockActual: stockNum,
-      categoria: this.productoEditando.categoria
+      categoria: this.productoEditando.categoria,
+      codigoBarras: codigoEditLimpio || this.productoEditando.codigoBarras || null
     };
 
     this.api.actualizarPrecioStockProducto(this.productoEditando.id, payload).subscribe({

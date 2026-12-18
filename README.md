@@ -1,138 +1,133 @@
-# Bodega Kelly (`bodega_kelly1.0`)
+# Bodega Kelly
 
-Aplicación web integral para la gestión de catálogo, inventario, compras, trazabilidad y punto de venta de **Bodega Kelly**, con soporte de cobro al contado, registro de fiados y control de stock.
+Aplicación web para la gestión integral de una bodega: catálogo e inventario, punto de venta, fiados (crédito a vecinos), compras a proveedores mayoristas con lectura automática de boletas por IA, trazabilidad diaria y administración de usuarios por roles.
 
-> **Estado del proyecto:** Actualmente se encuentra en desarrollo activo y cuenta con amplias opciones de mejora y escalabilidad (como reportes avanzados, trazabilidad ampliada de compras a proveedores y nuevas métricas en el resumen).
+Desarrollada a medida para la bodega de mi mamá (Kelly), pensada para usarse desde el celular detrás del mostrador tanto como desde una computadora.
 
-## Lo empleado en el proyecto
+> **Estado del proyecto:** en producción y uso diario real, con desarrollo activo (nuevas métricas, mejoras de UX y hardening de seguridad continuos).
 
-* **Frontend (`bodega-kelly-web` - Angular):**
+## Demo
 
-  * Componentes standalone (`Vender`, `Inventario`), `CommonModule`, `FormsModule` (`[(ngModel)]`) y `ChangeDetectorRef` (`cdr.detectChanges()`) para controlar el renderizado y la detección de cambios.
+- App en producción: https://bodegakelly.gustavosystem.com
 
-  * Guards funcionales de rutas (como `guestGuard` con `CanActivateFn`, `inject`, `AuthService` y `Router`) para redirigir a `/inicio` si el usuario ya está autenticado.
+## Tecnologías
 
-  * Estado persistente del carrito mediante servicio dedicado (`CarritoStateService`) e historial de búsquedas recientes guardado en `localStorage`.
+**Frontend (`bodega-kelly-web`):**
 
-* **Backend (`sistema-local` - Java & Spring Boot):**
+- Angular 22 (standalone components, *zoneless* — sin `zone.js`, con `signal()`/`computed()` y `ChangeDetectorRef` para el control fino del renderizado).
+- Bootstrap + Bootstrap Icons.
+- Lectura de códigos de barras con la API `BarcodeDetector` (con polyfill para navegadores sin soporte nativo).
+- Notificaciones en tiempo real entre dispositivos vía **Server-Sent Events**, con autenticación de un solo uso (ticket) porque `EventSource` no puede enviar cabeceras.
+- PWA instalable (manifest + íconos).
+- Estado del carrito persistido en `sessionStorage` y búsquedas recientes en `localStorage`.
 
-  * API REST desarrollada con Spring Boot, JPA/Hibernate, Lombok y seguridad basada en **JWT (JSON Web Tokens)**.
+**Backend (`sistema-local`):**
 
-  * Persistencia en base de datos relacional **MySQL** (`bodegakelly_db`).
-
-* **Estilos, íconos y diseño adaptable:**
-
-  * Integración de **Bootstrap** (`bootstrap.min.css`, `bootstrap.bundle.min.js`) y **Bootstrap Icons** (`bootstrap-icons.css`).
-
-  * Diseño móvil limpio en la tabla de **Inventario** (`max-width: 767.98px` con `table-layout: auto`, `min-width: 660px` y scroll horizontal en `.table-responsive` para evitar que se encimen las letras), además de la lupa del buscador alineada a la derecha.
-
-  * Recuadro de pago **Yape / Plin** encajado al borde con `.qr-frame-bw` (`padding: 0`, `overflow: hidden`) y `.qr-img-encajada` (`object-fit: cover`).
-
-* **Assets estáticos:**
-
-  * Carpeta `public/` configurada en `angular.json` (`{ "glob": "**/*", "input": "public" }`), sirviendo archivos como `/pagos/qr-yape-plin.png` (desde `public/pagos/qr-yape-plin.png`) y `/productos/...`.
+- Java 25 + Spring Boot 4.2.0 (Spring Web, Spring Data JPA/Hibernate, Spring Security 7.2.0, Bean Validation).
+- Autenticación con **JWT**, invalidado automáticamente si el usuario cambia su contraseña.
+- Autorización por rol a nivel de cada endpoint (`SUPERADMIN`, `ADMIN`, `VISOR`).
+- Rate limiting en intentos de login y en lecturas de boleta por IA.
+- Lectura de boletas de compra con **Google Gemini** (extrae proveedor, productos, cantidades y montos de una foto de la boleta).
+- Base de datos **MySQL**.
 
 ## Funcionalidades principales
 
-* **Catálogo y ventas (`Vender`):**
+- **Vender:** punto de venta con buscador, categorías y marcas destacadas, carrito validado contra stock real, escáner de código de barras, cobro en efectivo (con cálculo de vuelto), Yape/Plin (QR) o fiado.
+- **Inventario:** alta, edición y baja de productos; asistente para completar códigos de barras faltantes escaneando uno por uno; edición de código de barras directamente desde cualquier producto.
+- **Fiados:** cuentas de crédito por vecino, con límite de crédito, registro de deudas y abonos, e historial de movimientos.
+- **Compras mayoristas:** registro de compras a proveedores con lectura automática de la boleta por IA (sugiere productos del catálogo, cantidades y costos), manejo de proveedores.
+- **Resumen:** panel del día con ventas, ganancia, fiados por cobrar y productos con stock bajo.
+- **Trazabilidad** *(solo ADMIN/SUPERADMIN)*: historial día por día de ventas, movimientos de fiado y compras, filtrable por quién lo registró.
+- **Gestión de usuarios** *(solo ADMIN/SUPERADMIN)*: altas, cambio de rol, activar/desactivar, reseteo de contraseña.
+- **Mi cuenta:** cualquier usuario puede cambiar su propia contraseña.
+- Todo se actualiza en tiempo real entre dispositivos (si alguien registra una venta desde el celular, se refleja al instante en la computadora de al lado).
 
-  * Búsqueda de productos con búsquedas recientes en `localStorage` y limpieza rápida de filtros.
+## Roles
 
-  * Navegación por categorías principales, subcategorías y marcas destacadas.
-
-  * Carrito con control de cantidades validado contra el stock disponible.
-
-  * Cobro al contado (**Efectivo** con cálculo de vuelto y billetes rápidos, o **Yape / Plin** con QR y reintento de carga) y registro de **Fiado** (selección de vecino o alta rápida de cliente de fiado).
-
-* **Gestión de inventario (`Inventario`):**
-
-  * Buscador con ícono a la derecha y filtro por categoría/subcategoría.
-
-  * Modales para crear, editar y eliminar productos, con cálculo de costo unitario desde unidades y costo por paquete, precio de venta, stock y ganancia estimada por unidad.
+| Rol | Puede |
+|---|---|
+| `VISOR` | Ver catálogo, ventas, fiados y compras (solo lectura) |
+| `ADMIN` | Todo lo de VISOR + vender, registrar/editar productos, fiados y compras, gestionar usuarios VISOR |
+| `SUPERADMIN` | Todo lo anterior + gestionar usuarios ADMIN, ver trazabilidad y documentación de la API |
 
 ## Estructura del proyecto (referencia)
 
 ```text
-├── Data_Inicial.sql            # Script SQL para crear y poblar bodegakelly_db
-├── sistema-local/              # Backend en Spring Boot
+├── Data_Base.sql                # Script SQL: crea bodegakelly_db, categorías y catálogo inicial
+├── Iniciar_Bodega_Kelly.command # Atajo para macOS: levanta MySQL, backend y frontend juntos
+├── deploy/
+│   └── nginx.conf.example       # Config de referencia para servir el frontend en producción
+├── sistema-local/               # Backend en Spring Boot
 │   └── src/main/resources/
-│       └── application.properties
-└── bodega-kelly-web/           # Frontend en Angular
+│       ├── application-github.properties  # Plantilla con valores de ejemplo (sin secretos)
+│       └── application.properties         # Config real local, fuera de git (ver .gitignore)
+└── bodega-kelly-web/             # Frontend en Angular
     ├── public/
-    │   ├── pagos/
-    │   │   └── qr-yape-plin.png
-    │   └── productos/
-    ├── src/app/
-    │   ├── pages/
-    │   │   ├── vender/
-    │   │   └── inventario/
-    │   └── services/
-    └── angular.json
+    │   ├── pagos/                # QR de Yape/Plin (no se sube a git)
+    │   └── productos/            # Imágenes del catálogo
+    └── src/app/
+        ├── pages/                # vender, inventario, fiados, comprasmayoristas, resumen,
+        │                         # trazabilidad, usuarios, cuenta, login, inicio
+        ├── services/
+        └── guards/
 ```
 
 ## Instrucciones de instalación y ejecución
 
-### 1. Abrir y ejecutar la base de datos en MySQL
+### 1. Crear la base de datos
 
-1. Abre tu gestor de base de datos (**MySQL Workbench**, DBeaver, phpMyAdmin o terminal MySQL) e inicia el servicio de MySQL.
-2. Abre y ejecuta el archivo **`Data_Inicial.sql`** para crear la base de datos **`bodegakelly_db`**, sus tablas, categorías y catálogo inicial de productos:
+Con MySQL corriendo, ejecuta el script de la raíz del proyecto:
 
-```sql
-CREATE DATABASE bodegakelly_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE bodegakelly_db;
+```bash
+mysql -u <tu_usuario_mysql> -p < Data_Base.sql
 ```
 
-*(O desde consola MySQL: `mysql -u <tu_usuario_mysql> -p < Data_Inicial.sql`.)*
+Esto crea la base `bodegakelly_db` con las categorías y el catálogo inicial de productos. Los usuarios (superadmin y un admin) **no** se crean por SQL: se crean solos la primera vez que arranca el backend, según lo que configures en el siguiente paso.
 
-### 2. Configurar la conexión y JWT en el backend
+### 2. Configurar el backend
 
-Verifica las credenciales de conexión a `bodegakelly_db` y la clave secreta JWT en `application.properties` (evita subir contraseñas o secretos reales a repositorios públicos):
+Copia `sistema-local/src/main/resources/application-github.properties` como `application.properties` (en la misma carpeta) y completa tus propios valores — nunca subas contraseñas o secretos reales a un repositorio público:
 
 ```properties
-# Base de datos MySQL
-spring.datasource.url=jdbc:mysql://localhost:3306/bodegakelly_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=America/Lima
+spring.datasource.url=jdbc:mysql://localhost:3306/bodegakelly_db?useSSL=false&serverTimezone=America/Lima
 spring.datasource.username=<tu_usuario_mysql>
 spring.datasource.password=<tu_contraseña_mysql>
 
-# Clave secreta para firmar los tokens JWT
-jwt.secret=<tu_clave_secreta_jwt_segura>
+# Clave para firmar los JWT (usa una cadena larga y aleatoria propia)
+app.jwt.secret=<tu_clave_secreta_jwt>
+
+# Usuario SUPERADMIN y ADMIN que se crean automáticamente al primer arranque
+app.seed.superadmin.username=superadmin
+app.seed.superadmin.email=<tu_correo>
+app.seed.superadmin.password=<una_contraseña_segura>
+
+app.seed.kelly.username=kelly
+app.seed.kelly.email=<otro_correo>
+app.seed.kelly.password=<otra_contraseña_segura>
+
+# Opcional: lectura de boletas por IA (si no se configura, esa función queda deshabilitada)
+app.gemini.api-key=<tu_api_key_de_gemini>
 ```
 
-### 3. Iniciar el backend (Spring Boot)
+`application.properties` ya está en `.gitignore`: tus credenciales reales nunca se suben al repo.
 
-Abre una terminal, entra dentro de la carpeta del backend y levanta el servidor con Maven:
+### 3. Iniciar el backend
 
 ```bash
 cd sistema-local
 ./mvnw spring-boot:run
 ```
 
-*(Si tu carpeta del backend tiene otro nombre, reemplaza `sistema-local` por el nombre correspondiente. En Windows o con Maven global puedes usar `mvn spring-boot:run`.)*
-
-### 4. Instalar dependencias y colocar recursos estáticos del frontend
-
-En otra terminal, entra a la carpeta del frontend (`bodega-kelly-web`), instala las dependencias y verifica que el código QR esté ubicado en `public/pagos/qr-yape-plin.png` (se sirve en `/pagos/qr-yape-plin.png`):
+### 4. Iniciar el frontend
 
 ```bash
 cd bodega-kelly-web
 npm install
-```
-
-### 5. Iniciar el frontend (Angular)
-
-```bash
 npm start
 ```
 
-### 6. Acceder al sistema e iniciar sesión
+### 5. Acceder al sistema
 
-Una vez que la base de datos esté activa y tanto el backend como el frontend estén corriendo, abre tu navegador en:
+Abre `http://localhost:4200` e inicia sesión con el usuario y la contraseña que configuraste en `app.seed.superadmin.*` (o `app.seed.kelly.*`) en el paso 2.
 
-```text
-http://localhost:4200
-```
-
-Inicia sesión con las credenciales de administrador por defecto y probar:
-
-* **Usuario:** `admin`
-* **Contraseña:** `@dm1n`
+> En macOS, el archivo `Iniciar_Bodega_Kelly.command` hace los pasos 3 y 4 de un solo doble clic (y muestra la IP para entrar desde el celular en la misma red Wi-Fi).

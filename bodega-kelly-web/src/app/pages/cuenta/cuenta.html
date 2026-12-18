@@ -13,109 +13,45 @@
       </div>
     }
 
-    <h3 class="bk-subhead">Cambiar contraseña</h3>
-
-    @if (mensajeClave) {
-      <div class="bk-alert-ok">{{ mensajeClave }}</div>
-    }
-    @if (errorClave) {
-      <div class="bk-alert-err">{{ errorClave }}</div>
-    }
-
-    <form (ngSubmit)="cambiarClave()">
-      <div class="bk-field">
-        <label class="bk-label" for="clave-actual">Contraseña actual</label>
-        <input id="clave-actual" type="password" class="bk-input" name="passwordActual" [(ngModel)]="passwordActual" required />
-      </div>
-
-      <div class="bk-field">
-        <label class="bk-label" for="clave-nueva">Nueva contraseña</label>
-        <input id="clave-nueva" type="password" class="bk-input" name="passwordNueva" [(ngModel)]="passwordNueva" required />
-      </div>
-
-      <div class="bk-field">
-        <label class="bk-label" for="clave-confirmar">Confirmar nueva contraseña</label>
-        <input id="clave-confirmar" type="password" class="bk-input" name="passwordConfirmar" [(ngModel)]="passwordConfirmar" required />
-      </div>
-
-      <button type="submit" class="bk-btn" [disabled]="cambiandoClave">
-        {{ cambiandoClave ? 'Guardando...' : 'Actualizar contraseña' }}
+    @if (!mostrarFormClave) {
+      <button type="button" class="bk-btn bk-btn-secundario" (click)="abrirFormClave()">
+        <i class="bi bi-key me-2"></i>Cambiar contraseña
       </button>
-    </form>
-  </section>
+    } @else {
+      <h3 class="bk-subhead">Cambiar contraseña</h3>
 
-  @if (authService.esAdmin()) {
-    <section class="bk-card">
-      <div class="bk-card-head">
-        <h2 class="bk-card-title"><i class="bi bi-person-plus-fill me-2"></i>Agregar Usuario (ADMIN)</h2>
-      </div>
-
-      @if (mensajeUsuario) {
-        <div class="bk-alert-ok">{{ mensajeUsuario }}</div>
+      @if (mensajeClave) {
+        <div class="bk-alert-ok">{{ mensajeClave }}</div>
       }
-      @if (errorUsuario) {
-        <div class="bk-alert-err">{{ errorUsuario }}</div>
+      @if (errorClave) {
+        <div class="bk-alert-err">{{ errorClave }}</div>
       }
 
-      <form (ngSubmit)="crearUsuario()">
+      <form (ngSubmit)="cambiarClave()">
         <div class="bk-field">
-          <label class="bk-label" for="new-username">Usuario (ej. DNI o código)</label>
-          <input id="new-username" type="text" class="bk-input" name="newUsername" [(ngModel)]="nuevoUsuario.username" required />
+          <label class="bk-label" for="clave-actual">Contraseña actual</label>
+          <input id="clave-actual" type="password" class="bk-input" name="passwordActual" [(ngModel)]="passwordActual" required />
         </div>
 
         <div class="bk-field">
-          <label class="bk-label" for="new-nombre">Nombre completo</label>
-          <input id="new-nombre" type="text" class="bk-input" name="newNombre" [(ngModel)]="nuevoUsuario.nombreCompleto" required />
+          <label class="bk-label" for="clave-nueva">Nueva contraseña</label>
+          <input id="clave-nueva" type="password" class="bk-input" name="passwordNueva" [(ngModel)]="passwordNueva" required />
         </div>
 
         <div class="bk-field">
-          <label class="bk-label" for="new-email">Correo (Gmail)</label>
-          <input id="new-email" type="email" class="bk-input" name="newEmail" [(ngModel)]="nuevoUsuario.email" placeholder="correo@gmail.com" />
+          <label class="bk-label" for="clave-confirmar">Confirmar nueva contraseña</label>
+          <input id="clave-confirmar" type="password" class="bk-input" name="passwordConfirmar" [(ngModel)]="passwordConfirmar" required />
         </div>
 
-        <div class="bk-field">
-          <label class="bk-label" for="new-password">Contraseña inicial</label>
-          <input id="new-password" type="password" class="bk-input" name="newPassword" [(ngModel)]="nuevoUsuario.password" required />
+        <div class="bk-clave-botones">
+          <button type="submit" class="bk-btn" [disabled]="cambiandoClave">
+            {{ cambiandoClave ? 'Guardando...' : 'Actualizar contraseña' }}
+          </button>
+          <button type="button" class="bk-btn bk-btn-secundario" [disabled]="cambiandoClave" (click)="cancelarFormClave()">
+            Cancelar
+          </button>
         </div>
-
-        <div class="bk-field">
-          <label class="bk-label" for="new-rol">Rol</label>
-          <select id="new-rol" class="bk-input" name="newRol" [(ngModel)]="nuevoUsuario.rol">
-            <option value="VISOR">VISOR (Solo lectura)</option>
-            <option value="ADMIN">ADMIN (Administrador)</option>
-          </select>
-        </div>
-
-        <button type="submit" class="bk-btn" [disabled]="creandoUsuario">
-          {{ creandoUsuario ? 'Creando...' : 'Registrar usuario' }}
-        </button>
       </form>
-
-      @if (usuarios().length > 0) {
-        <h3 class="bk-subhead">Usuarios registrados</h3>
-        <div class="bk-table-wrap">
-          <table class="bk-table">
-            <thead>
-              <tr>
-                <th>Usuario</th>
-                <th>Nombre</th>
-                <th>Correo</th>
-                <th>Rol</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of usuarios(); track item.id) {
-                <tr>
-                  <td>{{ item.username }}</td>
-                  <td>{{ item.nombreCompleto }}</td>
-                  <td>{{ item.email || '-' }}</td>
-                  <td><span class="bk-badge">{{ item.rol }}</span></td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-    </section>
-  }
+    }
+  </section>
 </div>

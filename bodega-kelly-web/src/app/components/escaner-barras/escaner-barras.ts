@@ -44,14 +44,25 @@ export class EscanerBarras implements OnInit, OnDestroy {
         formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code']
       });
 
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const streamObtenido = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' }
       });
+
+      if (this.detenido) {
+        streamObtenido.getTracks().forEach(t => t.stop());
+        return;
+      }
+      this.stream = streamObtenido;
 
       const video = this.videoRef?.nativeElement;
       if (video) {
         video.srcObject = this.stream;
         await video.play();
+      }
+
+      if (this.detenido) {
+        this.detenerCamara();
+        return;
       }
 
       this.cargandoCamara = false;
