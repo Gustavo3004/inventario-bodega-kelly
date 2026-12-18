@@ -1,8 +1,12 @@
 .bk-cuenta-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-  gap: 20px;
+  display: flex;
+  justify-content: center;
   padding: 12px 4px;
+}
+
+.bk-cuenta-grid .bk-card {
+  width: 100%;
+  max-width: 480px;
 }
 
 .bk-card {
@@ -100,6 +104,21 @@
 .bk-btn:disabled {
   opacity: 0.65;
   cursor: not-allowed;
+}
+
+.bk-btn-secundario {
+  background: #ffffff;
+  color: #000000;
+  box-shadow: 4px 4px 0 #000000;
+}
+
+.bk-clave-botones {
+  display: flex;
+  gap: 10px;
+}
+
+.bk-clave-botones .bk-btn {
+  margin-top: 6px;
 }
 
 .bk-alert-ok {

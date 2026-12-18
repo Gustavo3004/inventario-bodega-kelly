@@ -34,7 +34,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(peticionConAuth).pipe(
     catchError((error: HttpErrorResponse) => {
-      const sesionExpirada = !esLogin && (error.status === 401 || error.status === 403);
+      const sesionExpirada = !esLogin && error.status === 401;
 
       if (sesionExpirada && !mostrandoAvisoSesionExpirada) {
         mostrandoAvisoSesionExpirada = true;

@@ -53,5 +53,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/usuarios/usuarios').then(m => m.Usuarios),
     canActivate: [authGuard, adminGuard]
   },
+  {
+    path: 'cuenta',
+    loadComponent: () => import('./pages/cuenta/cuenta').then(m => m.Cuenta),
+    canActivate: [authGuard]
+  },
   { path: '**', redirectTo: 'inicio' }
 ];

@@ -1,10 +1,55 @@
 <div class="inv-page">
   <header class="inv-header">
     <h2><i class="bi bi-box-seam me-2"></i>Inventario</h2>
-    <button *ngIf="esAdmin" type="button" class="btn-nuevo" (click)="abrirModalNuevo()">
-      <i class="bi bi-plus-lg me-1"></i>Producto
-    </button>
+    <div class="inv-header-botones">
+      <button *ngIf="esAdmin && productosSinCodigo.length > 0" type="button" class="btn-completar-codigos" (click)="abrirCompletarCodigos()">
+        <i class="bi bi-upc-scan me-1"></i>Completar códigos ({{ productosSinCodigo.length }})
+      </button>
+      <button *ngIf="esAdmin" type="button" class="btn-nuevo" (click)="abrirModalNuevo()">
+        <i class="bi bi-plus-lg me-1"></i>Producto
+      </button>
+    </div>
   </header>
+
+  <div *ngIf="completarCodigosAbierto && productoActualPendiente as pend" class="completar-fondo">
+    <div class="completar-card">
+      <div class="completar-top">
+        <div class="completar-top-texto">
+          <span class="completar-etiqueta"><i class="bi bi-upc-scan me-1"></i>Completar códigos</span>
+          <span class="completar-contador">{{ indicePendiente + 1 }} de {{ pendientesCodigoBarras.length }}</span>
+        </div>
+        <button type="button" class="btn-close-bw" aria-label="Cerrar" (click)="cerrarCompletarCodigos()">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div class="completar-progreso-track">
+        <div class="completar-progreso-relleno" [style.width.%]="(indicePendiente / pendientesCodigoBarras.length) * 100"></div>
+      </div>
+
+      <p class="completar-tip"><i class="bi bi-info-circle me-1"></i>Ten el producto físico en la mano y escanea su código de barras.</p>
+
+      <div class="completar-producto">
+        <div class="completar-producto-icono"><i class="bi bi-box-seam"></i></div>
+        <div class="completar-nombre">{{ pend.nombre }}</div>
+        <div class="completar-detalle" *ngIf="pend.categoria?.nombre">{{ pend.categoria?.nombre }}</div>
+      </div>
+
+      <p *ngIf="avisoCompletarCodigo" class="completar-aviso"><i class="bi bi-exclamation-triangle me-1"></i>{{ avisoCompletarCodigo }}</p>
+      <p *ngIf="guardandoCompletarCodigo" class="completar-guardando">Guardando...</p>
+
+      <div class="completar-botones">
+        <button type="button" class="btn-escanear-grande" [disabled]="guardandoCompletarCodigo" (click)="abrirEscanerCompletar()">
+          <i class="bi bi-upc-scan me-1"></i>Escanear
+        </button>
+        <button type="button" class="btn-saltar" [disabled]="guardandoCompletarCodigo" (click)="saltarPendiente()">
+          No tiene código / Saltar
+        </button>
+      </div>
+    </div>
+
+    <app-escaner-barras *ngIf="escanerCompletarAbierto" (codigoDetectado)="alEscanearCompletar($event)" (cerrar)="escanerCompletarAbierto = false"></app-escaner-barras>
+  </div>
 
   <div class="filtros-bar">
     <div class="buscador-wrap">
@@ -413,6 +458,25 @@
             S/ {{ formatearDosDecimales(gananciaUnitariaEdit) }}
           </strong>
         </div>
+
+        <div class="mb-3 mt-3">
+          <label class="form-label fw-semibold small mb-1">Código de barras</label>
+          <div class="d-flex gap-2">
+            <input
+              type="text"
+              class="form-control inv-input"
+              placeholder="Sin código"
+              [(ngModel)]="formEdicion.codigoBarras"
+              (ngModelChange)="avisoCodigoEdit = ''"
+            />
+            <button type="button" class="btn-escanear-codigo-edit" aria-label="Escanear código de barras" (click)="abrirEscanerEditar()">
+              <i class="bi bi-upc-scan"></i>
+            </button>
+          </div>
+          <p *ngIf="avisoCodigoEdit" class="codigo-edit-aviso">{{ avisoCodigoEdit }}</p>
+        </div>
+
+        <app-escaner-barras *ngIf="escanerEditarAbierto" (codigoDetectado)="alEscanearEditar($event)" (cerrar)="escanerEditarAbierto = false"></app-escaner-barras>
       </div>
 
       <div class="modal-footer-custom">

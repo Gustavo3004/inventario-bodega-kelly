@@ -74,6 +74,14 @@
         @if (perfilAbierto) {
           <div class="bk-perfil-menu" (click)="$event.stopPropagation()">
             <div class="bk-perfil-detalle">{{ nombreCortoPerfil() }}</div>
+            <a
+              routerLink="/cuenta"
+              class="bk-perfil-cuenta"
+              (click)="perfilAbierto = false"
+            >
+              <i class="bi bi-key-fill"></i>
+              <span>Mi cuenta</span>
+            </a>
             <button
               type="button"
               class="bk-perfil-logout"

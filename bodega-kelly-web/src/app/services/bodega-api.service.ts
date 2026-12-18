@@ -102,6 +102,10 @@ export class BodegaApiService {
     );
   }
 
+  listarTodosLosProductos(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/productos/todos`);
+  }
+
   listarCategorias(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/categorias`);
   }
@@ -116,7 +120,21 @@ export class BodegaApiService {
         const nombre = (p.product_name || p.product_name_es || '').trim();
         const cantidad = (p.quantity || '').trim();
         if (!nombre) return null;
-        const partes = [marca, nombre, cantidad].filter(Boolean);
+
+        const normalizar = (t: string) => t
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, '');
+        const nombreNorm = normalizar(nombre);
+
+        const partes: string[] = [nombre];
+        if (marca && !nombreNorm.includes(normalizar(marca))) {
+          partes.unshift(marca);
+        }
+        if (cantidad && !nombreNorm.includes(normalizar(cantidad))) {
+          partes.push(cantidad);
+        }
         return { nombre: partes.join(' ') };
       }),
       catchError(() => of(null))

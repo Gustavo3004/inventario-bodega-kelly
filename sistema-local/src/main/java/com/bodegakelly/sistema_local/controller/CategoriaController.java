@@ -2,12 +2,14 @@ package com.bodegakelly.sistema_local.controller;
 
 import com.bodegakelly.sistema_local.model.Categoria;
 import com.bodegakelly.sistema_local.repository.CategoriaRepository;
+import com.bodegakelly.sistema_local.repository.ProductoRepository;
 import com.bodegakelly.sistema_local.service.SseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/categorias")
@@ -15,6 +17,7 @@ import java.util.List;
 public class CategoriaController {
 
     private final CategoriaRepository categoriaRepository;
+    private final ProductoRepository productoRepository;
     private final SseService sseService;
 
     @GetMapping
@@ -42,12 +45,16 @@ public class CategoriaController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        if (!categoriaRepository.existsById(id)) {
-            return ResponseEntity.notFound().build();
-        }
-        categoriaRepository.deleteById(id);
-        sseService.notificar("categorias");
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<?> eliminar(@PathVariable Long id) {
+        return categoriaRepository.findById(id).<ResponseEntity<?>>map(categoria -> {
+            long enUso = productoRepository.countByCategoria(categoria);
+            if (enUso > 0) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("message", "No se puede eliminar: hay " + enUso + " producto(s) en esta categoría."));
+            }
+            categoriaRepository.deleteById(id);
+            sseService.notificar("categorias");
+            return ResponseEntity.noContent().build();
+        }).orElse(ResponseEntity.notFound().build());
     }
 }

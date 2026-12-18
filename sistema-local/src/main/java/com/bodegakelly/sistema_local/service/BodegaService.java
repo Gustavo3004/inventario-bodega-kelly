@@ -1,19 +1,15 @@
 package com.bodegakelly.sistema_local.service;
 
-import com.bodegakelly.sistema_local.dto.AbonoFiadoDTO;
-import com.bodegakelly.sistema_local.dto.CompraAbastecimientoDTO;
 import com.bodegakelly.sistema_local.dto.DashboardResumenDTO;
 import com.bodegakelly.sistema_local.dto.VentaRequestDTO;
 import com.bodegakelly.sistema_local.model.ClienteFiado;
 import com.bodegakelly.sistema_local.model.DetalleVenta;
-import com.bodegakelly.sistema_local.model.HistorialCompra;
 import com.bodegakelly.sistema_local.model.MovimientoFiado;
 import com.bodegakelly.sistema_local.model.MovimientoFiado.TipoMovimiento;
 import com.bodegakelly.sistema_local.model.Producto;
 import com.bodegakelly.sistema_local.model.Venta;
 import com.bodegakelly.sistema_local.model.Venta.MetodoPago;
 import com.bodegakelly.sistema_local.repository.ClienteFiadoRepository;
-import com.bodegakelly.sistema_local.repository.HistorialCompraRepository;
 import com.bodegakelly.sistema_local.repository.MovimientoFiadoRepository;
 import com.bodegakelly.sistema_local.repository.ProductoRepository;
 import com.bodegakelly.sistema_local.repository.VentaRepository;
@@ -37,7 +33,6 @@ import java.util.stream.Collectors;
 public class BodegaService {
 
     private final ProductoRepository productoRepo;
-    private final HistorialCompraRepository historialCompraRepo;
     private final VentaRepository ventaRepo;
     private final ClienteFiadoRepository clienteFiadoRepo;
     private final MovimientoFiadoRepository movimientoFiadoRepo;
@@ -210,87 +205,6 @@ public class BodegaService {
         }
 
         return resultado;
-    }
-
-    @Transactional
-    public Producto registrarCompraAbastecimiento(CompraAbastecimientoDTO dto) {
-        if (dto == null || dto.getProductoId() == null) {
-            throw new IllegalArgumentException("Debe indicar el producto a abastecer.");
-        }
-
-        Producto producto = productoRepo.findById(dto.getProductoId())
-                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado."));
-
-        BigDecimal cantidadComprada = safeBigDecimal(dto.getCantidadComprada());
-        if (cantidadComprada.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("La cantidad comprada debe ser mayor a cero.");
-        }
-
-        BigDecimal costoUnitario = safeBigDecimal(dto.getCostoUnitarioCompra());
-        BigDecimal precioVentaNuevo = safeBigDecimal(dto.getPrecioVentaNuevo());
-        if (costoUnitario.compareTo(BigDecimal.ZERO) < 0 || precioVentaNuevo.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Los costos y precios de venta no pueden ser negativos.");
-        }
-
-        BigDecimal stockActual = safeBigDecimal(producto.getStockActual());
-        producto.setStockActual(stockActual.add(cantidadComprada));
-        producto.setCostoCompraActual(costoUnitario);
-        producto.setPrecioVentaActual(precioVentaNuevo);
-        Producto actualizado = productoRepo.save(producto);
-
-        HistorialCompra historial = new HistorialCompra();
-        historial.setProducto(actualizado);
-        historial.setCantidadComprada(cantidadComprada);
-        historial.setCostoUnitarioCompra(costoUnitario);
-        historial.setPrecioVentaNuevo(precioVentaNuevo);
-        historial.setProveedor(dto.getProveedor());
-        historialCompraRepo.save(historial);
-
-        return actualizado;
-    }
-
-    @Transactional
-    public ClienteFiado registrarAbonoFiado(AbonoFiadoDTO dto) {
-        if (dto == null || dto.getClienteId() == null) {
-            throw new IllegalArgumentException("Debe indicar el cliente del abono.");
-        }
-
-        ClienteFiado cliente = clienteFiadoRepo.findById(dto.getClienteId())
-                .orElseThrow(() -> new IllegalArgumentException("Cliente no encontrado."));
-
-        BigDecimal montoAbono = safeBigDecimal(dto.getMonto());
-        if (montoAbono.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("El monto del abono debe ser mayor a cero.");
-        }
-
-        BigDecimal saldoActual = safeBigDecimal(cliente.getSaldoActual());
-        if (saldoActual.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalStateException("El cliente '" + cliente.getNombre() + "' no tiene saldo pendiente.");
-        }
-
-        if (montoAbono.compareTo(saldoActual) > 0) {
-            throw new IllegalArgumentException(
-                    "El abono (S/ " + montoAbono + ") no puede superar el saldo pendiente (S/ " + saldoActual + ")."
-            );
-        }
-
-        BigDecimal nuevoSaldo = saldoActual.subtract(montoAbono);
-        cliente.setSaldoActual(nuevoSaldo);
-        cliente.setFechaActualizacion(LocalDateTime.now());
-        ClienteFiado clienteActualizado = clienteFiadoRepo.save(cliente);
-
-        MovimientoFiado mov = new MovimientoFiado();
-        mov.setCliente(clienteActualizado);
-        mov.setTipoMovimiento(TipoMovimiento.ABONO);
-        mov.setTipo("ABONO");
-        mov.setMonto(montoAbono);
-        mov.setNota(dto.getNota() != null && !dto.getNota().isBlank() ? dto.getNota().trim() : "Abono a cuenta");
-        mov.setFechaMovimiento(LocalDateTime.now());
-        mov.setRegistradoPor(usuarioActualHelper.obtenerNombreRegistrador());
-        mov.setRolRegistrador(usuarioActualHelper.obtenerRolRegistrador());
-        movimientoFiadoRepo.save(mov);
-
-        return clienteActualizado;
     }
 
     private BigDecimal safeBigDecimal(BigDecimal value) {

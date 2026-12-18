@@ -39,16 +39,6 @@ export interface UsuarioItem {
   activo: boolean;
 }
 
-export interface RecuperarPasswordRequest {
-  email: string;
-}
-
-export interface RestablecerPasswordRequest {
-  email: string;
-  codigo: string;
-  nuevaPassword: string;
-}
-
 @Injectable({
   providedIn: 'root'
 })
@@ -152,14 +142,6 @@ export class AuthService {
     return this.http.delete<{ message: string; username: string }>(
       `${this.authBaseUrl}/usuarios/${id}`
     );
-  }
-
-  recuperarPassword(payload: RecuperarPasswordRequest): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${this.authBaseUrl}/recuperar-password`, payload);
-  }
-
-  restablecerPassword(payload: RestablecerPasswordRequest): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${this.authBaseUrl}/restablecer-password`, payload);
   }
 
   // Al cambiar la propia contraseña el servidor entrega un token nuevo.
