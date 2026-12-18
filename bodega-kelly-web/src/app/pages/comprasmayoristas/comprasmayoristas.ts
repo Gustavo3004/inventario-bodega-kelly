@@ -9,12 +9,15 @@ import { environment } from '../../environments/environment';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { Proveedor, ProveedorService } from '../../services/proveedor.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
+import { EscanerBarras } from '../../components/escaner-barras/escaner-barras';
 
 export interface ProductoReferenciaBD {
   id?: number | null;
   nombre: string;
   unidades: number;
   costoPaquete: number;
+  precioVentaActual?: number;
+  codigoBarras?: string;
 }
 
 export interface ItemCompraMayorista {
@@ -53,7 +56,7 @@ export interface EstadoConfirmacionEliminar {
 @Component({
   selector: 'app-comprasmayoristas',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, EscanerBarras],
   templateUrl: './comprasmayoristas.html',
   styleUrl: './comprasmayoristas.css'
 })
@@ -106,6 +109,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   nuevoProveedorReferencia = signal('');
 
   fechaCompra = signal(this.obtenerFechaLocalHoy());
+  horaCompra = signal(this.obtenerHoraLocalAhora());
   notaCompra = signal('');
   totalCompra = signal<number>(0);
   totalEditadoManualmente = signal<boolean>(false);
@@ -114,9 +118,27 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   selectorTexto = signal('');
   comprasAbiertas = signal<ReadonlyMap<number, boolean>>(new Map());
 
-  private comprasRecientes = computed(() =>
-    [...this.compras()].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id)
-  );
+  // El número de boleta ya no depende de cuándo se registró: se recalcula según
+  // la fecha real de la compra. La más antigua es N.1 y va subiendo hacia la más reciente.
+  private numerosBoleta = computed(() => {
+    const ordenAsc = [...this.compras()].sort((a, b) => {
+      const diff = new Date(a.fecha).getTime() - new Date(b.fecha).getTime();
+      return diff !== 0 ? diff : a.id - b.id;
+    });
+    const mapa = new Map<number, number>();
+    ordenAsc.forEach((c, i) => mapa.set(c.id, i + 1));
+    return mapa;
+  });
+
+  private comprasRecientes = computed(() => {
+    const numeros = this.numerosBoleta();
+    return [...this.compras()]
+      .map(c => ({ ...c, numeroBoleta: numeros.get(c.id) ?? c.numeroBoleta }))
+      .sort((a, b) => {
+        const diff = new Date(b.fecha).getTime() - new Date(a.fecha).getTime();
+        return diff !== 0 ? diff : b.id - a.id;
+      });
+  });
 
   proveedoresSelector = computed(() => {
     const q = this.normalizar(this.selectorTexto());
@@ -337,11 +359,29 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     return new Date(ahora.getTime() - offsetMs).toISOString().slice(0, 10);
   }
 
+  private obtenerHoraLocalAhora(): string {
+    const ahora = new Date();
+    const offsetMs = ahora.getTimezoneOffset() * 60000;
+    return new Date(ahora.getTime() - offsetMs).toISOString().slice(11, 16);
+  }
+
   formatearFechaVisual(fechaIso: string): string {
     if (!fechaIso) return '';
-    const partes = fechaIso.split('-');
+    const [fechaParte, horaParte] = fechaIso.split('T');
+    const partes = fechaParte.split('-');
     if (partes.length !== 3) return fechaIso;
-    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+    const fechaTxt = `${partes[2]}/${partes[1]}/${partes[0]}`;
+    if (!horaParte) return fechaTxt;
+    return `${fechaTxt} ${this.formatearHora12(horaParte)}`;
+  }
+
+  formatearHora12(horaIso: string): string {
+    const [hStr, mStr] = horaIso.split(':');
+    let h = parseInt(hStr, 10);
+    const sufijo = h >= 12 ? 'pm' : 'am';
+    h = h % 12;
+    if (h === 0) h = 12;
+    return `${h}:${mStr} ${sufijo}`;
   }
 
   private extraerNumero(val: any): number {
@@ -403,11 +443,19 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       ? Number(costoPaqueteBD.toFixed(2))
       : (historialPrevio?.costoPaquete && historialPrevio.costoPaquete > 0 ? historialPrevio.costoPaquete : 0);
 
+    const precioVentaActual = this.extraerNumero(
+      p?.precioVentaActual ?? p?.precioVenta ?? 0
+    );
+
+    const codigoBarras = String(p?.codigoBarras ?? '').trim() || undefined;
+
     return {
       id: p?.id ?? null,
       nombre,
       unidades,
-      costoPaquete
+      costoPaquete,
+      precioVentaActual,
+      codigoBarras
     };
   }
 
@@ -430,9 +478,34 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.selector.set({ tipo: 'proveedor' });
   }
 
+  escanerAbierto = signal<boolean>(false);
+  avisoEscaneo = signal<string>('');
+
   abrirSelectorProducto(uid: number): void {
     this.selectorTexto.set('');
     this.selector.set({ tipo: 'producto', uid });
+  }
+
+  abrirEscanerSelector(): void {
+    this.avisoEscaneo.set('');
+    this.escanerAbierto.set(true);
+  }
+
+  alEscanearEnSelector(codigo: string): void {
+    this.escanerAbierto.set(false);
+    const limpio = codigo.trim();
+    if (!limpio) return;
+    const encontrado = this.productosBD().find(p => !!p.codigoBarras && p.codigoBarras.trim() === limpio);
+
+    if (encontrado) {
+      this.elegirProducto(encontrado);
+      return;
+    }
+
+    // No está en el catálogo: dejo el código como texto de búsqueda por si el
+    // nombre del producto lo incluye, y aviso que no se encontró por código.
+    this.selectorTexto.set(limpio);
+    this.avisoEscaneo.set('No encontré ese código en el catálogo. Regístralo primero desde Inventario.');
   }
 
   cerrarSelector(): void {
@@ -526,7 +599,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
 
   pedirConfirmarEliminarCompra(compra: RegistroCompraMayorista): void {
     this.errorMsg.set('');
-    const detalle = compra.nota ? `${compra.nota} · ${compra.mayorista}` : compra.mayorista;
+    const detalle = `Boleta N.${compra.numeroBoleta} · ${compra.mayorista}`;
     this.confirmacionEliminar.set({
       tipo: 'compra',
       id: compra.id,
@@ -778,6 +851,17 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     if (!this.totalEditadoManualmente()) this.totalCompra.set(this.sumarFilas(nuevaLista));
   }
 
+  // Señal de que probablemente se registró 1 unidad suelta cuando en realidad vino
+  // una caja/paquete completo: el costo por unidad no puede superar el precio de venta.
+  costoSospechoso(item: ItemBorradorMayorista): boolean {
+    if (!item.productoId || !item.unidades || item.unidades <= 0 || !item.costoPaquete) return false;
+    const producto = this.productosBD().find(p => p.id === item.productoId);
+    const precioVenta = producto?.precioVentaActual ?? 0;
+    if (!precioVenta) return false;
+    const costoUnitario = item.costoPaquete / item.unidades;
+    return costoUnitario > precioVenta;
+  }
+
   private sumarFilas(lista: ItemBorradorMayorista[]): number {
     return Number(
       lista
@@ -786,18 +870,10 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     );
   }
 
+  // El número de boleta se recalcula por fecha (ver numerosBoleta): la próxima
+  // compra, al ser la más reciente, queda como la última posición = total + 1.
   private obtenerSiguienteNumeroBoleta(): number {
-    const lista = this.compras();
-    if (!Array.isArray(lista) || lista.length === 0) {
-      return 1;
-    }
-
-    const maxExistente = lista.reduce(
-      (max, c) => Math.max(max, Number(c?.numeroBoleta) || 0),
-      0
-    );
-
-    return Math.max(maxExistente, lista.length) + 1;
+    return this.compras().length + 1;
   }
 
   abrirModal(): void {
@@ -814,6 +890,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     }
 
     this.fechaCompra.set(this.obtenerFechaLocalHoy());
+    this.horaCompra.set(this.obtenerHoraLocalAhora());
     this.notaCompra.set(`Boleta N.${siguienteNum}`);
     this.itemsBorrador.set([this.crearFilaVacia()]);
     this.totalEditadoManualmente.set(false);
@@ -1062,6 +1139,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       proveedorId: this.proveedorId(),
       mayorista: this.mayorista(),
       fecha: this.fechaCompra(),
+      hora: this.horaCompra(),
       total: this.totalCompra(),
       totalManual: this.totalEditadoManualmente(),
       totalesBoleta: this.totalesBoleta(),
@@ -1100,6 +1178,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       this.proveedorId.set(b.proveedorId);
       this.mayorista.set(b.mayorista);
       this.fechaCompra.set(b.fecha);
+      this.horaCompra.set(b.hora || this.obtenerHoraLocalAhora());
       this.itemsBorrador.set(b.items);
       this.siguienteUid = Math.max(this.siguienteUid, ...b.items.map((i: ItemBorradorMayorista) => i.uid + 1));
       this.totalCompra.set(b.total);
@@ -1158,7 +1237,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     const payload = {
       proveedorId: this.proveedorId(),
       mayorista: nombreMayorista,
-      fecha: this.fechaCompra() || this.obtenerFechaLocalHoy(),
+      fecha: `${this.fechaCompra() || this.obtenerFechaLocalHoy()}T${this.horaCompra() || this.obtenerHoraLocalAhora()}:00`,
       nota: notaFinal,
       total: Number(totalFinal.toFixed(2)),
       items: itemsValidos
@@ -1200,7 +1279,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         this.cargarProductosDesdeBD(true);
         this.mostrarModal.set(false);
         this.errorMsg.set('');
-        this.exitoMsg.set(`Compra guardada (${creada.nota || notaFinal})`);
+        const numeroFinal = this.numerosBoleta().get(creada.id) ?? creada.numeroBoleta;
+        this.exitoMsg.set(`Compra guardada (Boleta N.${numeroFinal})`);
         setTimeout(() => this.exitoMsg.set(''), 2400);
       },
       error: (err) => {

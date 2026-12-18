@@ -159,7 +159,10 @@ CREATE TABLE usuarios (
 -- 4.3 PROVEEDORES INICIALES
 -- ==========================================
 INSERT INTO proveedores (nombre, telefono, referencia, activo) VALUES
-('Señor Ángel', NULL, 'Distribuidor bebidas y abarrotes', TRUE);
+('Fuerzadex S.A.C.', NULL, 'RUC 20555774045 - Distribuidor Alicorp: limpieza (Sapolio, Opal, Marsella), aceite Primor, detergente Bolivar, pastas Nicolini, pilas Duracell', TRUE),
+('Distribuidora Disim S.R.L.', '2119460', 'RUC 20101755771 - Helados D''Onofrio/Lamborghini, Sublime', TRUE),
+('Goloplus S.A.C.', '960382414', 'RUC 20481981043 - Bebidas en polvo Zuko, galletas Ducales', TRUE),
+('Javicho Hnos S.A.C.', '967199896', 'RUC 20608829980 - Bebidas AJE: Kolita, Pulp, agua Cielo', TRUE);
 
 -- ==========================================
 -- 5. CATEGORÍAS Y SUBCATEGORÍAS
@@ -2664,3 +2667,53 @@ INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, co
 ('Anís Fresco Atado 80g aprox', (SELECT id FROM categorias WHERE nombre = 'Verduras y Tubérculos' LIMIT 1), 'PAQUETE', 1, 0.70, 0.70, 1.20, 0, 5, TRUE),
 ('Manzanilla Fresca Atado 80g aprox', (SELECT id FROM categorias WHERE nombre = 'Verduras y Tubérculos' LIMIT 1), 'PAQUETE', 1, 0.70, 0.70, 1.20, 0, 5, TRUE),
 ('Verdura Picada para Sopa Bolsa 250g', (SELECT id FROM categorias WHERE nombre = 'Verduras y Tubérculos' LIMIT 1), 'PAQUETE', 1, 1.20, 1.20, 2.00, 0, 4, TRUE);
+
+-- ==========================================
+-- 6. PRODUCTOS DETECTADOS EN BOLETAS REALES DE PROVEEDORES (faltaban en el catálogo)
+-- ==========================================
+
+-- 6.2 DETERGENTE BOLÍVAR (Alicorp - marca que faltaba por completo)
+INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, costo_paquete, costo_compra_actual, precio_venta_actual, stock_actual, stock_minimo, activo) VALUES
+('Detergente Bolívar Cuidado Total Bolsa 730g', (SELECT id FROM categorias WHERE nombre = 'Detergentes y Suavizantes' LIMIT 1), 'UNIDAD', 15, 100.35, 6.69, 8.50, 0, 6, TRUE);
+
+-- 6.3 DETERGENTE MARSELLA (variante de aroma y tamaño que faltaba)
+INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, costo_paquete, costo_compra_actual, precio_venta_actual, stock_actual, stock_minimo, activo) VALUES
+('Detergente Marsella Jazmín y Rosas Bolsa 430g', (SELECT id FROM categorias WHERE nombre = 'Detergentes y Suavizantes' LIMIT 1), 'UNIDAD', 24, 76.32, 3.18, 4.30, 0, 6, TRUE);
+
+-- 6.4 ZUKO (sabores que faltaban: ya existían Naranja, Maracuyá y Chicha Morada)
+INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, costo_paquete, costo_compra_actual, precio_venta_actual, stock_actual, stock_minimo, activo) VALUES
+('Refresco en Polvo Zuko Emoliente Sobre 15g', (SELECT id FROM categorias WHERE nombre = 'Desayunos (Café, Té, Avena, Cocoa)' LIMIT 1), 'UNIDAD', 20, 16.00, 0.80, 1.20, 0, 8, TRUE),
+('Refresco en Polvo Zuko Piña Sobre 15g', (SELECT id FROM categorias WHERE nombre = 'Desayunos (Café, Té, Avena, Cocoa)' LIMIT 1), 'UNIDAD', 20, 16.00, 0.80, 1.20, 0, 8, TRUE),
+('Refresco en Polvo Zuko Fresa Sobre 15g', (SELECT id FROM categorias WHERE nombre = 'Desayunos (Café, Té, Avena, Cocoa)' LIMIT 1), 'UNIDAD', 20, 16.00, 0.80, 1.20, 0, 8, TRUE);
+
+-- 6.5 GALLETA DUCALES (galleta salada colombiana que distribuye Goloplus en Lima)
+INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, costo_paquete, costo_compra_actual, precio_venta_actual, stock_actual, stock_minimo, activo) VALUES
+('Galleta Ducales Paquete 9x24g', (SELECT id FROM categorias WHERE nombre = 'Galletas Saladas y Soda' LIMIT 1), 'PAQUETE', 1, 4.19, 4.19, 5.50, 0, 6, TRUE);
+
+-- 7. PRODUCTOS NUEVOS (Diciembre 2026): chiclets extra, cereal Angel Zuck,
+--    y productos identificados en fotos de la vitrina (perfumería, desodorantes,
+--    pañuelos y toallitas húmedas que faltaban)
+INSERT INTO categorias (nombre, categoria_padre_id)
+SELECT * FROM (
+  SELECT 'Perfumería y Fragancias' AS nombre,
+         (SELECT id FROM categorias WHERE nombre = 'Cuidado Personal' LIMIT 1) AS categoria_padre_id
+) AS nueva_cat;
+
+INSERT INTO productos (nombre, categoria_id, unidad_medida, unidades_paquete, costo_paquete, costo_compra_actual, precio_venta_actual, stock_actual, stock_minimo, activo) VALUES
+('Cereal Angel Zuck Sachet 20g', (SELECT id FROM categorias WHERE nombre = 'Desayunos (Café, Té, Avena, Cocoa)' LIMIT 1), 'UNIDAD', 24, 14.40, 0.60, 0.90, 0, 8, TRUE),
+('Cereal Angel Zuck Bolsa 130g', (SELECT id FROM categorias WHERE nombre = 'Desayunos (Café, Té, Avena, Cocoa)' LIMIT 1), 'UNIDAD', 12, 29.40, 2.45, 3.50, 0, 5, TRUE),
+('Cereal Angel Zuck Bolsa 500g', (SELECT id FROM categorias WHERE nombre = 'Desayunos (Café, Té, Avena, Cocoa)' LIMIT 1), 'UNIDAD', 6, 45.00, 7.50, 9.90, 0, 3, TRUE),
+('Chicle Trident Cool Bubble 15g', (SELECT id FROM categorias WHERE nombre = 'Caramelos y Chupetes' LIMIT 1), 'UNIDAD', 12, 12.00, 1.00, 1.50, 0, 6, TRUE),
+('Chicle Trident Xtra Care Yerbabuena Sin Azúcar 13.6g', (SELECT id FROM categorias WHERE nombre = 'Caramelos y Chupetes' LIMIT 1), 'UNIDAD', 12, 42.00, 3.50, 4.60, 0, 5, TRUE),
+('Chicle Bubbaloo Cereza 15g', (SELECT id FROM categorias WHERE nombre = 'Caramelos y Chupetes' LIMIT 1), 'UNIDAD', 24, 7.20, 0.30, 0.50, 0, 10, TRUE),
+('Chicle Bubbaloo Piña 15g', (SELECT id FROM categorias WHERE nombre = 'Caramelos y Chupetes' LIMIT 1), 'UNIDAD', 24, 7.20, 0.30, 0.50, 0, 10, TRUE),
+('Desodorante Secret Roll-On 50ml', (SELECT id FROM categorias WHERE nombre = 'Jabones y Cuidado Corporal' LIMIT 1), 'UNIDAD', 6, 54.00, 9.00, 11.90, 0, 3, TRUE),
+('Desodorante Speed Stick Gel 65g', (SELECT id FROM categorias WHERE nombre = 'Jabones y Cuidado Corporal' LIMIT 1), 'UNIDAD', 6, 48.00, 8.00, 10.50, 0, 3, TRUE),
+('Desodorante Speed Stick Anti Comezón 65g', (SELECT id FROM categorias WHERE nombre = 'Jabones y Cuidado Corporal' LIMIT 1), 'UNIDAD', 6, 54.00, 9.00, 11.90, 0, 3, TRUE),
+('Pinzas Depilatorias Maximuss Pack x6', (SELECT id FROM categorias WHERE nombre = 'Jabones y Cuidado Corporal' LIMIT 1), 'PAQUETE', 1, 8.00, 8.00, 12.00, 0, 4, TRUE),
+('Perfume Cyzone Crystal Star 50ml', (SELECT id FROM categorias WHERE nombre = 'Perfumería y Fragancias' LIMIT 1), 'UNIDAD', 1, 28.00, 28.00, 42.00, 0, 2, TRUE),
+('Colonia L''Bel Homme 033 Legend 100ml', (SELECT id FROM categorias WHERE nombre = 'Perfumería y Fragancias' LIMIT 1), 'UNIDAD', 1, 45.00, 45.00, 65.00, 0, 2, TRUE),
+('Body Mist Cyzone Creamy Caramel 37 150ml', (SELECT id FROM categorias WHERE nombre = 'Perfumería y Fragancias' LIMIT 1), 'UNIDAD', 1, 22.00, 22.00, 32.00, 0, 2, TRUE),
+('Pañuelos Desechables Nayra Paquete x6u', (SELECT id FROM categorias WHERE nombre = 'Papel Higiénico y Toalla' LIMIT 1), 'PAQUETE', 1, 2.60, 2.60, 3.50, 0, 6, TRUE),
+('Toallitas Húmedas Goto Kids Pote x25u', (SELECT id FROM categorias WHERE nombre = 'Pañales y Toallas Higiénicas' LIMIT 1), 'UNIDAD', 1, 3.50, 3.50, 5.50, 0, 4, TRUE),
+('Toallitas Húmedas Tuinies Paquete x100u', (SELECT id FROM categorias WHERE nombre = 'Pañales y Toallas Higiénicas' LIMIT 1), 'UNIDAD', 1, 7.50, 7.50, 10.50, 0, 3, TRUE);

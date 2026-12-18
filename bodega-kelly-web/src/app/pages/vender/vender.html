@@ -3,11 +3,9 @@
     <h2><i class="bi bi-cart3 me-2"></i>Vender</h2>
   </header>
 
-  <button *ngIf="totalItemsCarrito > 0" type="button" class="btn-carrito-top" (click)="abrirCarrito()">
-    <span class="badge-top-count">{{ totalItemsCarrito }}</span>
-    <span class="vd-ver">Ver carrito</span>
-    <span class="badge-top-total">S/ {{ totalVenta | number:'1.2-2' }}</span>
-    <i class="bi bi-chevron-right"></i>
+  <button type="button" class="btn-carrito-flotante" (click)="abrirCarrito()" aria-label="Ver carrito">
+    <i class="bi bi-cart3"></i>
+    <span class="badge-carrito-flotante">{{ totalItemsCarrito }}</span>
   </button>
 
   <div class="buscador-box">
@@ -222,6 +220,9 @@
           Carrito <span>{{ totalItemsCarrito }} {{ totalItemsCarrito === 1 ? 'producto' : 'productos' }}</span>
         </div>
         <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn-close-bw" title="Escanear código de barras" aria-label="Escanear código de barras" (click)="abrirEscanerVenta()">
+            <i class="bi bi-upc-scan"></i>
+          </button>
           <button *ngIf="carrito.length > 0" type="button" class="ct-vaciar" [class.confirmar]="confirmarVaciado" (click)="vaciarCarrito()">
             {{ confirmarVaciado ? '¿Seguro?' : 'Vaciar' }}
           </button>
@@ -230,6 +231,8 @@
           </button>
         </div>
       </div>
+
+      <app-escaner-barras *ngIf="escanerVentaAbierto" (codigoDetectado)="alEscanearVenta($event)" (cerrar)="escanerVentaAbierto = false"></app-escaner-barras>
 
       <div class="carrito-scroll">
       <div *ngIf="carrito.length === 0" class="text-center text-muted py-4 small">

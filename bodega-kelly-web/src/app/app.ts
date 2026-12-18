@@ -3,7 +3,7 @@ import { NgClass } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from './services/auth.service';
-import { AvisoModalComponent } from './components/aviso-modal.component';
+import { AvisoModal } from './components/aviso-modal';
 
 // Cualquier elemento con estas clases tapa la pantalla: mientras exista, el fondo no se mueve.
 // Nunca se mueve ni se fija el body: en Safari de iPhone eso deja la barra superior sin responder al toque.
@@ -17,7 +17,7 @@ const VENTANAS = [
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgClass, AvisoModalComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgClass, AvisoModal],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })

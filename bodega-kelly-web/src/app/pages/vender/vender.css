@@ -14,7 +14,7 @@
 
   max-width: 920px;
   margin: 0 auto;
-  padding: 12px 14px 110px;
+  padding: 12px 14px 24px;
   color: var(--negro);
   background-color: var(--fondo);
 }
@@ -601,10 +601,41 @@
 .btn-qty-mas-verde:disabled { opacity: 0.4; }
 .prod-qty-num { flex: 1; font-size: 1.15rem; font-weight: 900; text-align: center; }
 
-.btn-carrito-top { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 900; display: flex; align-items: center; gap: 10px; max-width: 892px; min-height: 58px; margin: 0 auto; padding: 0 16px; border: 2px solid var(--negro); border-radius: 16px; background: var(--verde-plus); color: #fff; font-size: 1rem; font-weight: 800; box-shadow: 0 4px 0 var(--negro); touch-action: manipulation; }
-.badge-top-count { min-width: 30px; padding: 2px 8px; border-radius: 999px; background: #fff; color: var(--negro); }
-.vd-ver { flex: 1; text-align: left; }
-.badge-top-total { font-size: 1.15rem; font-weight: 900; }
+.btn-carrito-flotante {
+  position: fixed;
+  top: 70px;
+  right: 14px;
+  z-index: 1030;
+  width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--negro);
+  border-radius: 50%;
+  background: var(--verde-plus);
+  color: #fff;
+  font-size: 1.4rem;
+  box-shadow: 0 4px 0 var(--negro);
+  touch-action: manipulation;
+}
+.badge-carrito-flotante {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--negro);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--negro);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
 
 .carrito-drawer-backdrop { position: fixed; inset: 0; z-index: 9990; display: flex; align-items: flex-end; justify-content: center; background: rgba(17, 24, 39, 0.55); overscroll-behavior: contain; touch-action: none; }
 .carrito-drawer-card { display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: 94dvh; border: 2px solid var(--negro); border-bottom: 0; border-radius: 22px 22px 0 0; background: #fff; }

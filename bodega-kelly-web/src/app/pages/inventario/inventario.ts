@@ -5,11 +5,12 @@ import { Subscription, merge, debounceTime } from 'rxjs';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { AuthService } from '../../services/auth.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
+import { EscanerBarras } from '../../components/escaner-barras/escaner-barras';
 
 @Component({
   selector: 'app-inventario',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, EscanerBarras],
   templateUrl: './inventario.html',
   styleUrl: './inventario.css'
 })
@@ -55,6 +56,9 @@ export class Inventario implements OnInit, OnDestroy {
 
   modalNuevoAbierto: boolean = false;
   guardandoNuevo: boolean = false;
+  escanerNuevoAbierto: boolean = false;
+  buscandoDatosExternos: boolean = false;
+  avisoDatoExterno: string = '';
   mostrarPaqueteNuevo: boolean = false;
   precioVentaNuevoTexto: string = '';
   formNuevo: {
@@ -255,12 +259,16 @@ export class Inventario implements OnInit, OnDestroy {
     return this.cacheFiltro!.lista;
   }
 
+  private normalizarTexto(texto: string): string {
+    return (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
   private filtrar(): any[] {
-    const texto = (this.filtroTexto || '').trim().toLowerCase();
+    const texto = this.normalizarTexto(this.filtroTexto || '');
     return this.productos.filter(p => {
       const coincideTexto =
         !texto ||
-        (p.nombre || '').toLowerCase().includes(texto) ||
+        this.normalizarTexto(p.nombre || '').includes(texto) ||
         (p.codigoBarras || '').toLowerCase().includes(texto);
 
       const coincideCat =
@@ -368,6 +376,47 @@ export class Inventario implements OnInit, OnDestroy {
     this.mostrarPaqueteNuevo = false;
     this.cargarDatos();
     this.cdr.detectChanges();
+  }
+
+  abrirEscanerNuevo(): void {
+    this.avisoDatoExterno = '';
+    this.escanerNuevoAbierto = true;
+    this.cdr.detectChanges();
+  }
+
+  alEscanearNuevo(codigo: string): void {
+    this.escanerNuevoAbierto = false;
+    this.formNuevo.codigoBarras = codigo;
+    this.avisoDatoExterno = '';
+
+    const yaExiste = this.productos.find(p => !!p.codigoBarras && p.codigoBarras.trim() === codigo.trim());
+    if (yaExiste) {
+      this.avisoDatoExterno = `Ojo: este código ya pertenece a "${yaExiste.nombre}".`;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    this.buscandoDatosExternos = true;
+    this.cdr.detectChanges();
+
+    this.api.buscarProductoExternoPorCodigo(codigo).subscribe({
+      next: (resultado) => {
+        this.buscandoDatosExternos = false;
+        if (resultado?.nombre && !this.formNuevo.nombre.trim()) {
+          this.formNuevo.nombre = resultado.nombre;
+          this.avisoDatoExterno = 'Nombre encontrado automáticamente, revísalo y completa el resto.';
+        } else if (!resultado?.nombre) {
+          this.avisoDatoExterno = 'No encontramos datos de ese código, completa el nombre tú mismo.';
+        }
+        this.cdr.detectChanges();
+        setTimeout(() => this.inputNombreNuevo?.nativeElement?.focus(), 50);
+      },
+      error: () => {
+        this.buscandoDatosExternos = false;
+        this.avisoDatoExterno = 'No encontramos datos de ese código, completa el nombre tú mismo.';
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   crearNuevoProducto(seguirAgregando: boolean = false): void {

@@ -1,0 +1,31 @@
+<div class="escaner-fondo" (click)="cerrarEscaner()">
+  <div class="escaner-card" (click)="$event.stopPropagation()">
+    <div class="escaner-head">
+      <h6 class="mb-0 fw-bold"><i class="bi bi-upc-scan me-2"></i>Escanear código</h6>
+      <button type="button" class="btn-close-escaner" aria-label="Cerrar" (click)="cerrarEscaner()">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="escaner-body">
+      <ng-container *ngIf="soportado; else noSoportado">
+        <div class="camara-wrap" *ngIf="!mensajeError">
+          <video #video playsinline muted class="camara-video"></video>
+          <div class="camara-marco"></div>
+          <p class="camara-tip" *ngIf="cargandoCamara">Abriendo cámara...</p>
+          <p class="camara-tip" *ngIf="!cargandoCamara">Apunta al código de barras</p>
+        </div>
+        <div class="escaner-error" *ngIf="mensajeError">
+          <i class="bi bi-exclamation-triangle"></i>
+          <p>{{ mensajeError }}</p>
+        </div>
+      </ng-container>
+      <ng-template #noSoportado>
+        <div class="escaner-error">
+          <i class="bi bi-exclamation-triangle"></i>
+          <p>Tu navegador no soporta escaneo por cámara. Usa Chrome en Android, o escribe el código a mano.</p>
+        </div>
+      </ng-template>
+    </div>
+  </div>
+</div>

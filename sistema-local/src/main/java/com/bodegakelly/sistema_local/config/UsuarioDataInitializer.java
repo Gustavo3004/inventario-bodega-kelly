@@ -1,7 +1,8 @@
-package com.bodegakelly.sistema_local.security;
+package com.bodegakelly.sistema_local.config;
 
 import com.bodegakelly.sistema_local.model.Usuario;
 import com.bodegakelly.sistema_local.repository.UsuarioRepository;
+import com.bodegakelly.sistema_local.security.SeedProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;

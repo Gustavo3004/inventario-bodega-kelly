@@ -88,7 +88,9 @@ public class GeminiBoletaService {
                   ]
                 }
                 Reglas:
-                - Si la compra es por paquete/caja/docena/plancha, indica unidadesPorPresentacion y presentacion acorde; si es por unidad suelta, usa unidadesPorPresentacion = 1 y presentacion = "UNIDAD".
+                - Si la boleta indica explícitamente que la compra es por paquete/caja/docena/plancha (ej. "X12", "CAJA", "DOCENA"), indica unidadesPorPresentacion y presentacion acorde.
+                - Si la boleta indica explícitamente que es una unidad suelta (sin ninguna mención de empaque múltiple y el precio es coherente con una unidad), usa unidadesPorPresentacion = 1 y presentacion = "UNIDAD".
+                - OJO: muchas boletas mayoristas no aclaran si el "1" de la cantidad es 1 unidad suelta o 1 caja/display completo (ej. una caja de helados o golosinas). Si no hay ninguna pista textual de cuántas unidades trae esa línea y el precio parece demasiado alto para una sola unidad del producto, deja unidadesPorPresentacion en null en vez de asumir 1 — el sistema completará ese dato usando el tamaño de empaque ya conocido del producto en el catálogo.
                 - Si un dato no es legible o no aparece en la boleta rudimentaria, usa null sin inventar.
                 - subtotalLinea es el importe realmente cobrado en esa línea, ya con descuentos. Si salió gratis, usa 0.
                 - totalBoleta es el total final impreso en la boleta.
@@ -195,9 +197,23 @@ public class GeminiBoletaService {
             int cantPres = (item.getCantidadPresentacion() != null && item.getCantidadPresentacion().compareTo(BigDecimal.ZERO) > 0)
                     ? item.getCantidadPresentacion().max(BigDecimal.ONE).intValue()
                     : 1;
-            int unidPorPres = (item.getUnidadesPorPresentacion() != null && item.getUnidadesPorPresentacion() > 0)
-                    ? item.getUnidadesPorPresentacion()
-                    : 1;
+
+            Producto match = activos.stream()
+                    .filter(p -> p.getId().equals(item.getProductoSugeridoId()))
+                    .filter(p -> compartenPalabra(item.getDescripcionBoleta(), p.getNombre()))
+                    .findFirst()
+                    .orElse(null);
+            item.setProductoSugeridoId(match != null ? match.getId() : null);
+            item.setProductoSugeridoNombre(match != null ? match.getNombre() : null);
+
+            int unidPorPres;
+            if (item.getUnidadesPorPresentacion() != null && item.getUnidadesPorPresentacion() > 0) {
+                unidPorPres = item.getUnidadesPorPresentacion();
+            } else if (match != null && match.getUnidadesPaquete() != null && match.getUnidadesPaquete() > 1) {
+                unidPorPres = match.getUnidadesPaquete();
+            } else {
+                unidPorPres = 1;
+            }
 
             item.setUnidadesPorPresentacion(unidPorPres);
             if (item.getPresentacion() == null || item.getPresentacion().isBlank()) {
@@ -216,15 +232,6 @@ public class GeminiBoletaService {
                     );
                 }
             }
-
-            Producto match = activos.stream()
-                    .filter(p -> p.getId().equals(item.getProductoSugeridoId()))
-                    // La IA a veces devuelve un id equivocado: debe compartir al menos una palabra.
-                    .filter(p -> compartenPalabra(item.getDescripcionBoleta(), p.getNombre()))
-                    .findFirst()
-                    .orElse(null);
-            item.setProductoSugeridoId(match != null ? match.getId() : null);
-            item.setProductoSugeridoNombre(match != null ? match.getNombre() : null);
         }
     }
 

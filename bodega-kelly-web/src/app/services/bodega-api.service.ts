@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, tap } from 'rxjs';
+import { Observable, of, tap, map, catchError } from 'rxjs';
 import { environment } from '../environments/environment';
 
 export interface ClienteFiado {
@@ -104,6 +104,23 @@ export class BodegaApiService {
 
   listarCategorias(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/categorias`);
+  }
+
+  buscarProductoExternoPorCodigo(codigo: string): Observable<{ nombre: string } | null> {
+    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(codigo)}.json`;
+    return this.http.get<any>(url).pipe(
+      map((res) => {
+        const p = res?.product;
+        if (!res || res.status !== 1 || !p) return null;
+        const marca = (p.brands || '').split(',')[0]?.trim();
+        const nombre = (p.product_name || p.product_name_es || '').trim();
+        const cantidad = (p.quantity || '').trim();
+        if (!nombre) return null;
+        const partes = [marca, nombre, cantidad].filter(Boolean);
+        return { nombre: partes.join(' ') };
+      }),
+      catchError(() => of(null))
+    );
   }
 
   crearProducto(payload: any): Observable<any> {
