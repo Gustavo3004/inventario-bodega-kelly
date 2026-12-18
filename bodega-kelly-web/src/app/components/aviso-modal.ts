@@ -219,7 +219,7 @@ import { SesionAvisoService } from '../services/sesion-aviso.service';
     `
   ]
 })
-export class AvisoModalComponent {
+export class AvisoModal {
   aviso = inject(SesionAvisoService);
 
   @HostListener('document:keydown.escape')

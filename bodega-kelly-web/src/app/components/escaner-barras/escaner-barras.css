@@ -1,0 +1,96 @@
+.escaner-fondo {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 20000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.escaner-card {
+  background: #111827;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 420px;
+  overflow: hidden;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+
+.escaner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  color: #fff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.btn-close-escaner {
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 1.1rem;
+  opacity: 0.8;
+}
+.btn-close-escaner:hover { opacity: 1; }
+
+.escaner-body {
+  padding: 0;
+}
+
+.camara-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: #000;
+  overflow: hidden;
+}
+
+.camara-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camara-marco {
+  position: absolute;
+  top: 35%;
+  left: 10%;
+  right: 10%;
+  height: 30%;
+  border: 2px solid #fbbf24;
+  border-radius: 10px;
+  pointer-events: none;
+  box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.25);
+}
+
+.camara-tip {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: #fff;
+  font-size: 0.85rem;
+  margin: 0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.escaner-error {
+  padding: 32px 24px;
+  text-align: center;
+  color: #fff;
+}
+.escaner-error i {
+  font-size: 1.8rem;
+  color: #fbbf24;
+  margin-bottom: 10px;
+  display: block;
+}
+.escaner-error p {
+  margin: 0;
+  font-size: 0.9rem;
+  opacity: 0.9;
+}

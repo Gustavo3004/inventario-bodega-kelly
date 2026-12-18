@@ -83,6 +83,8 @@
     </button>
   </nav>
 
+  <app-escaner-barras *ngIf="escanerNuevoAbierto" (codigoDetectado)="alEscanearNuevo($event)" (cerrar)="escanerNuevoAbierto = false"></app-escaner-barras>
+
   <div *ngIf="esAdmin && modalNuevoAbierto" class="modal-backdrop-custom">
     <div class="modal-card-custom">
       <div class="modal-head-custom">
@@ -157,11 +159,18 @@
           </div>
           <div class="col-12 col-sm-6">
             <label class="form-label fw-semibold small mb-1">Código de barras (opcional)</label>
-            <input
-              type="text"
-              class="form-control inv-input"
-              [(ngModel)]="formNuevo.codigoBarras"
-            />
+            <div class="input-group">
+              <input
+                type="text"
+                class="form-control inv-input"
+                [(ngModel)]="formNuevo.codigoBarras"
+              />
+              <button type="button" class="btn btn-outline-secondary" title="Escanear con la cámara" (click)="abrirEscanerNuevo()">
+                <i class="bi bi-upc-scan"></i>
+              </button>
+            </div>
+            <small class="text-muted d-block mt-1" *ngIf="buscandoDatosExternos">Buscando datos del producto...</small>
+            <small class="text-success d-block mt-1" *ngIf="avisoDatoExterno">{{ avisoDatoExterno }}</small>
           </div>
         </div>
 

@@ -36,7 +36,7 @@
         <button type="button" class="cm-resumen" [attr.aria-expanded]="estaAbierta(c)" (click)="alternarCompra(c)">
           <span class="cm-resumen-texto">
             <span class="cm-mayorista">{{ c.mayorista }}</span>
-            <span class="cm-meta"><strong>{{ c.nota || 'Boleta N.' + c.numeroBoleta }}</strong><br>{{ formatearFechaVisual(c.fecha) }} · {{ c.items.length }} {{ c.items.length === 1 ? 'producto' : 'productos' }}</span>
+            <span class="cm-meta"><strong>Boleta N.{{ c.numeroBoleta }}</strong><br>{{ formatearFechaVisual(c.fecha) }} · {{ c.items.length }} {{ c.items.length === 1 ? 'producto' : 'productos' }}</span>
           </span>
           <span class="cm-total">S/ {{ c.total | number:'1.2-2' }}</span>
           <i class="bi cm-flecha" [class.bi-chevron-down]="!estaAbierta(c)" [class.bi-chevron-up]="estaAbierta(c)"></i>
@@ -276,17 +276,33 @@
             </button>
           </div>
 
-          <div>
-            <label>Fecha</label>
-            <div class="cm-date-fake">
-              <span>{{ formatearFechaVisual(fechaCompra()) }}</span>
-              <i class="bi bi-calendar3"></i>
-              <input
-                type="date"
-                class="cm-date-native"
-                [ngModel]="fechaCompra()"
-                (ngModelChange)="fechaCompra.set($event)"
-              />
+          <div class="cm-fecha-hora">
+            <div>
+              <label>Fecha</label>
+              <div class="cm-date-fake">
+                <span>{{ formatearFechaVisual(fechaCompra()) }}</span>
+                <i class="bi bi-calendar3"></i>
+                <input
+                  type="date"
+                  class="cm-date-native"
+                  [ngModel]="fechaCompra()"
+                  (ngModelChange)="fechaCompra.set($event)"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label>Hora</label>
+              <div class="cm-date-fake">
+                <span>{{ formatearHora12(horaCompra()) }}</span>
+                <i class="bi bi-clock"></i>
+                <input
+                  type="time"
+                  class="cm-date-native"
+                  [ngModel]="horaCompra()"
+                  (ngModelChange)="horaCompra.set($event)"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -320,6 +336,9 @@
               @if (!item.productoId) {
                 <small class="cm-alerta-fila"><i class="bi bi-exclamation-circle"></i> Elige un producto para que sume stock</small>
               }
+            }
+            @if (costoSospechoso(item)) {
+              <small class="cm-alerta-fila"><i class="bi bi-exclamation-triangle-fill"></i> El costo por unidad sale más caro que el precio de venta: revisa si en realidad es 1 caja/paquete y no 1 unidad suelta</small>
             }
 
             <div class="cm-draft-nums">
@@ -377,6 +396,10 @@
     </div>
   }
 
+  @if (escanerAbierto()) {
+    <app-escaner-barras (codigoDetectado)="alEscanearEnSelector($event)" (cerrar)="escanerAbierto.set(false)"></app-escaner-barras>
+  }
+
   @if (selector(); as sel) {
     <div class="cm-selector-fondo" (click)="$event.stopPropagation(); cerrarSelector()">
       <div class="cm-panel" role="dialog" (click)="$event.stopPropagation()">
@@ -391,7 +414,15 @@
           <input type="search" autocomplete="off"
             [placeholder]="sel.tipo === 'proveedor' ? 'Nombre o rubro' : 'Ej. zuko piña'"
             [ngModel]="selectorTexto()" (ngModelChange)="selectorTexto.set($event)" />
+          @if (sel.tipo === 'producto') {
+            <button type="button" class="btn btn-outline-secondary btn-sm ms-1" title="Escanear código de barras" (click)="abrirEscanerSelector()">
+              <i class="bi bi-upc-scan"></i>
+            </button>
+          }
         </div>
+        @if (avisoEscaneo()) {
+          <p class="cm-panel-aviso">{{ avisoEscaneo() }}</p>
+        }
         <div class="cm-panel-lista">
           @if (sel.tipo === 'proveedor') {
             @for (p of proveedoresSelector(); track p.prov.id; let i = $index) {

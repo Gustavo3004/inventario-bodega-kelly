@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -60,7 +60,7 @@ public class CompraMayoristaService {
         CompraMayorista compra = CompraMayorista.builder()
                 .proveedor(proveedor)
                 .mayorista(nombreMayorista)
-                .fechaCompra(req.fecha() != null ? req.fecha() : LocalDate.now())
+                .fechaCompra(req.fecha() != null ? req.fecha() : LocalDateTime.now())
                 .nota(notaFinal)
                 .archivoBoleta(req.archivoBoleta())
                 .totalCompra(BigDecimal.ZERO)

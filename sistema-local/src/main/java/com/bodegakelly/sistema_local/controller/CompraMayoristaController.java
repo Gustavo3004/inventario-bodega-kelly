@@ -6,12 +6,14 @@ import com.bodegakelly.sistema_local.dto.CompraMayoristaResponse;
 import com.bodegakelly.sistema_local.service.CompraMayoristaService;
 import com.bodegakelly.sistema_local.service.GeminiBoletaService;
 import com.bodegakelly.sistema_local.service.SseService;
+import com.bodegakelly.sistema_local.security.BoletaScanRateLimiter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -26,6 +28,7 @@ public class CompraMayoristaController {
     private final GeminiBoletaService geminiBoletaService;
     private final SseService sseService;
     private final com.bodegakelly.sistema_local.service.BoletaArchivoService boletaArchivoService;
+    private final BoletaScanRateLimiter boletaScanRateLimiter;
 
     @PostMapping(value = "/boleta-archivo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> subirBoleta(@RequestParam("archivo") MultipartFile archivo) {
@@ -76,7 +79,12 @@ public class CompraMayoristaController {
     }
 
     @PostMapping(value = "/leer-boleta", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<?> leerBoleta(@RequestParam("archivo") MultipartFile archivo) {
+    public ResponseEntity<?> leerBoleta(@RequestParam("archivo") MultipartFile archivo, Authentication authentication) {
+        String usuario = authentication != null ? authentication.getName() : "anonimo";
+        if (!boletaScanRateLimiter.permitido(usuario)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("message", "Demasiadas lecturas de boleta seguidas. Espera unos minutos e inténtalo otra vez."));
+        }
         try {
             BoletaLecturaDTO lectura = geminiBoletaService.leerBoleta(archivo);
             return ResponseEntity.ok(lectura);

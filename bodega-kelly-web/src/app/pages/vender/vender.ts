@@ -8,12 +8,13 @@ import {
   NuevoClienteFiadoDTO
 } from '../../services/bodega-api.service';
 import { CarritoStateService } from '../../services/carrito-state.service';
+import { EscanerBarras } from '../../components/escaner-barras/escaner-barras';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 
 @Component({
   selector: 'app-vender',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, EscanerBarras],
   templateUrl: './vender.html',
   styleUrl: './vender.css'
 })
@@ -41,6 +42,7 @@ export class Vender implements OnInit, OnDestroy {
   marcaSeleccionada: string | null = null;
 
   carritoAbierto: boolean = false;
+  escanerVentaAbierto: boolean = false;
   qrAmpliado: boolean = false;
   tipoPago: string = 'CONTADO';
   metodoPago: string = 'EFECTIVO';
@@ -731,6 +733,28 @@ export class Vender implements OnInit, OnDestroy {
     }
     this.sincronizarCarrito();
     this.cdr.detectChanges();
+  }
+
+  abrirEscanerVenta(): void {
+    this.escanerVentaAbierto = true;
+    this.cdr.detectChanges();
+  }
+
+  alEscanearVenta(codigo: string): void {
+    this.escanerVentaAbierto = false;
+    const limpio = codigo.trim();
+    if (!limpio) {
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const producto = this.productos.find(p => !!p.codigoBarras && p.codigoBarras.trim() === limpio);
+    if (!producto) {
+      this.mostrarPopupError('No encontramos ningún producto con ese código de barras.');
+      return;
+    }
+
+    this.agregarAlCarrito(producto);
   }
 
   restarProductoCatalogo(producto: any): void {

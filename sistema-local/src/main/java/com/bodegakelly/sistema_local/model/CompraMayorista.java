@@ -3,7 +3,6 @@ package com.bodegakelly.sistema_local.model;
 import jakarta.persistence.*;
 import lombok.*;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +24,7 @@ public class CompraMayorista {
     private String mayorista;
 
     @Column(name = "fecha_compra", nullable = false)
-    private LocalDate fechaCompra;
+    private LocalDateTime fechaCompra;
 
     @Column(length = 150)
     private String nota;

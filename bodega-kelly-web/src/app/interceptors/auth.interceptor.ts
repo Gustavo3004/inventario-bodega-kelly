@@ -13,7 +13,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
 
   const esLogin = req.url.includes('/api/auth/login');
-  const esApiLocal = req.url.includes(':8080/api/') || req.url.includes('/api/');
+  const esApiLocal = (() => {
+    try {
+      const urlDestino = new URL(req.url, window.location.origin);
+      return urlDestino.hostname === window.location.hostname && req.url.includes('/api/');
+    } catch {
+      return req.url.startsWith('/api/');
+    }
+  })();
   const token = authService.obtenerToken();
 
   const peticionConAuth =

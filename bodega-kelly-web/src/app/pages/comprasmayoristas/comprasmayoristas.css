@@ -388,6 +388,13 @@
   min-width: 0;
 }
 
+.cm-fecha-hora {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
 .cm-grid-2 .cm-input-lupa-box input {
   height: 36px;
 }
@@ -754,6 +761,7 @@
 .cm-panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .cm-panel-top h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
 .cm-panel-buscar { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 2px solid #111827; border-radius: 12px; }
+.cm-panel-aviso { margin: 8px 2px 0; font-size: 0.8rem; font-weight: 600; color: #b45309; background: #fffbeb; padding: 8px 10px; border-radius: 8px; }
 .cm-panel-buscar input { flex: 1; min-width: 0; height: 46px; border: 0; outline: 0; font-size: 16px; font-weight: 600; background: transparent; }
 .cm-panel-lista { flex: 1; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; }
 .cm-panel-lista h4 { margin: 12px 0 2px; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; color: #6b7280; }
@@ -840,18 +848,27 @@
 .cm-rubros button.activo { background: #111827; color: #fff; }
 .cm-guardar-prov { width: 100%; min-height: 50px; margin-top: 16px; border: 2px solid #111827; border-radius: 12px; background: #16a34a; color: #fff; font-weight: 800; box-shadow: 0 3px 0 #111827; }
 .cm-guardar-prov:disabled { background: #e5e7eb; color: #9ca3af; border-color: #d1d5db; box-shadow: none; }
-/* El selector mide lo que su contenido; al escribir crece para que el teclado no tape los resultados. */
+/* El selector mide lo que su contenido: con pocos resultados se encoge, con muchos crece hasta el
+   tope (máximo, no fijo) y ahí adentro hace scroll. Al escribir, el tope sube para que el teclado
+   no tape los resultados.
+   OJO: se engancha a si el input TIENE TEXTO (:not(:placeholder-shown)), no solo a si tiene foco:
+   al tocar un resultado el input pierde el foco en el mismo instante del toque, y si el panel se
+   encogiera justo ahí, el tap caía en el lugar equivocado (el panel se movía debajo del dedo).
+   Por eso también es clave que .cm-panel-lista NUNCA use flex:1 (eso forzaría ocupar todo el alto
+   fijo aunque haya 1 solo resultado) — se queda siempre en "mide su contenido". */
 .cm-panel { height: auto; max-height: 78dvh; }
 .cm-panel-lista { flex: 0 1 auto; min-height: 0; }
-.cm-panel:has(input:focus) { height: 88dvh; max-height: 88dvh; }
-.cm-panel:has(input:focus) .cm-panel-lista { flex: 1; }
+.cm-panel:has(input:focus), .cm-panel:has(input:not(:placeholder-shown)) { max-height: 88dvh; }
 /* Proveedor ocupa el ancho libre; la fecha solo lo que necesita */
-.cm-hoja .cm-grid-2 { grid-template-columns: minmax(0, 1fr) 132px; align-items: stretch; }
+.cm-hoja .cm-grid-2 { grid-template-columns: minmax(0, 1fr) 190px; align-items: stretch; }
 .cm-hoja .cm-grid-2 > div { display: flex; flex-direction: column; }
 .cm-hoja .cm-grid-2 .cm-campo, .cm-hoja .cm-grid-2 .cm-date-fake { flex: 1; min-height: 46px; height: auto; font-size: 0.9rem; }
 .cm-hoja .cm-grid-2 .cm-campo span { overflow-wrap: anywhere; }
-.cm-hoja .cm-grid-2 { grid-template-columns: minmax(0, 1fr) 106px; }
+.cm-hoja .cm-grid-2 { grid-template-columns: minmax(0, 1fr) 170px; }
 .cm-hoja .cm-grid-2 .cm-date-fake { justify-content: center; padding: 8px 4px; font-size: 0.85rem; }
+.cm-hoja .cm-grid-2 .cm-fecha-hora .cm-date-fake { padding: 8px 2px; font-size: 0.78rem; }
+.cm-hoja .cm-grid-2 .cm-fecha-hora { gap: 6px; }
+.cm-hoja .cm-grid-2 .cm-fecha-hora { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .cm-hoja .cm-grid-2 .cm-date-fake i { display: none; }
 .cm-hoja .cm-grid-2 .cm-campo { gap: 6px; padding: 6px 10px; }
 
