@@ -4,11 +4,11 @@ Aplicación web para la gestión integral de una bodega: catálogo e inventario,
 
 Desarrollada a medida para la bodega de mi mamá (Kelly), pensada para usarse desde el celular detrás del mostrador tanto como desde una computadora.
 
-> **Estado del proyecto:** en producción y uso diario real, con desarrollo activo (nuevas métricas, mejoras de UX y hardening de seguridad continuos).
+> **Estado del proyecto:** en desarrollo activo. Puesta en marcha con uso real en la bodega prevista para el 20 de diciembre de 2026.
 
 ## Demo
 
-- App en producción: https://bodegakelly.gustavosystem.com
+- Próximamente: https://bodegakelly.gustavosystem.com
 
 ## Tecnologías
 
