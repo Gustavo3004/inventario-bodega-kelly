@@ -24,6 +24,8 @@ const VENTANAS = [
 export class App implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private router = inject(Router);
+  private primeraNavegacion = true;
+  private static readonly CLAVE_ULTIMA_RUTA = 'bk_ultima_ruta';
 
   usuario = computed(() => this.authService.usuarioActual());
   esAdmin = computed(() => this.authService.esAdmin());
@@ -66,11 +68,34 @@ export class App implements OnInit, OnDestroy {
     }
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
-      .subscribe(() => {
+      .subscribe((evento) => {
+        const url = (evento as NavigationEnd).urlAfterRedirects;
+
+        if (this.primeraNavegacion) {
+          this.primeraNavegacion = false;
+          const rutaGuardada = typeof sessionStorage !== 'undefined'
+            ? sessionStorage.getItem(App.CLAVE_ULTIMA_RUTA)
+            : null;
+
+          if (
+            rutaGuardada &&
+            rutaGuardada !== url &&
+            url === '/inicio' &&
+            !rutaGuardada.startsWith('/login') &&
+            this.authService.estaAutenticado()
+          ) {
+            this.router.navigateByUrl(rutaGuardada, { replaceUrl: true });
+            return;
+          }
+        }
+
+        if (typeof sessionStorage !== 'undefined' && !url.startsWith('/login')) {
+          sessionStorage.setItem(App.CLAVE_ULTIMA_RUTA, url);
+        }
+
         if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
-        // Cada pantalla nueva empieza arriba.
         if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'instant' });
       });
   }
@@ -108,6 +133,7 @@ export class App implements OnInit, OnDestroy {
   cerrarSesion(): void {
     this.menuAbierto = false;
     this.perfilAbierto = false;
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(App.CLAVE_ULTIMA_RUTA);
     this.authService.cerrarSesion(false);
     this.router.navigate(['/login']);
   }
