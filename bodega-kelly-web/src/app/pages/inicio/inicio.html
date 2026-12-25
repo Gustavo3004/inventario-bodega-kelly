@@ -6,13 +6,8 @@
     </div>
 
     <section class="menu-grid-bw" aria-label="Accesos principales">
-      @for (item of accesos(); track item.ruta; let last = $last) {
-        <a
-          class="tile-bw"
-          [class.tile-bw-principal]="item.principal"
-          [class.tile-bw-centrado]="last && centrarUltimo()"
-          [routerLink]="item.ruta"
-        >
+      @for (item of accesosPrincipales(); track item.ruta) {
+        <a class="tile-bw tile-bw-principal" [routerLink]="item.ruta">
           <span class="tile-titulo">{{ item.titulo }}</span>
           <div class="tile-icono-wrap">
             <i class="bi" [ngClass]="item.icono"></i>
@@ -21,6 +16,34 @@
         </a>
       }
     </section>
+
+    <button
+      type="button"
+      class="inicio-mas-boton"
+      [attr.aria-expanded]="secundariosAbiertos"
+      (click)="secundariosAbiertos = !secundariosAbiertos"
+    >
+      <span>{{ secundariosAbiertos ? 'Ver menos' : 'Más opciones' }}</span>
+      <i class="bi" [class.bi-chevron-down]="!secundariosAbiertos" [class.bi-chevron-up]="secundariosAbiertos"></i>
+    </button>
+
+    @if (secundariosAbiertos) {
+      <section class="menu-grid-bw menu-grid-secundarios" aria-label="Más accesos">
+        @for (item of accesosSecundarios(); track item.ruta; let last = $last) {
+          <a
+            class="tile-bw"
+            [class.tile-bw-centrado]="last && centrarUltimo()"
+            [routerLink]="item.ruta"
+          >
+            <span class="tile-titulo">{{ item.titulo }}</span>
+            <div class="tile-icono-wrap">
+              <i class="bi" [ngClass]="item.icono"></i>
+            </div>
+            <small class="tile-sub">{{ item.descripcion }}</small>
+          </a>
+        }
+      </section>
+    }
 
     <div class="bendicion-pie-wrap">
       <span class="bendicion-pie">

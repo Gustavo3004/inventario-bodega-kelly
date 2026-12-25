@@ -9,6 +9,7 @@ import { environment } from '../../environments/environment';
 import { BodegaApiService } from '../../services/bodega-api.service';
 import { Proveedor, ProveedorService } from '../../services/proveedor.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
+import { AuthService } from '../../services/auth.service';
 import { EscanerBarras } from '../../components/escaner-barras/escaner-barras';
 
 export interface ProductoReferenciaBD {
@@ -65,6 +66,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   private readonly api = inject(BodegaApiService);
   private readonly proveedorService = inject(ProveedorService);
   private readonly tiempoReal = inject(TiempoRealService);
+  private readonly authService = inject(AuthService);
   private readonly comprasUrl = this.resolverComprasUrl();
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   private sseSub?: Subscription;
@@ -99,6 +101,16 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   errorProveedorMsg = signal('');
   errorListaProvMsg = signal('');
   exitoMsg = signal('');
+
+  /** VISOR solo puede ver: bloquea cualquier acción de escritura desde la UI. */
+  private bloquearSiVisor(): boolean {
+    if (this.authService.esVisor()) {
+      this.exitoMsg.set('No tienes permisos con tu tipo de perfil.');
+      setTimeout(() => this.exitoMsg.set(''), 2400);
+      return true;
+    }
+    return false;
+  }
 
   proveedorId = signal<number | null>(null);
   mayorista = signal('');
@@ -225,7 +237,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
     if (this.boletaExpandida()) {
-      this.boletaExpandida.set(false);
+      this.cerrarBoletaGrande();
       return;
     }
     if (this.vistaBoleta()) {
@@ -562,7 +574,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   private normalizar(texto: string): string {
-    return (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    return (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’‘´`]/g, '').toLowerCase().trim();
   }
 
   abrirModalListaProveedores(): void {
@@ -587,6 +599,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   pedirConfirmarEliminarProveedor(prov: Proveedor): void {
+    if (this.bloquearSiVisor()) return;
     this.errorListaProvMsg.set('');
     this.confirmacionEliminar.set({
       tipo: 'proveedor',
@@ -676,6 +689,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   abrirModalProveedor(): void {
+    if (this.bloquearSiVisor()) return;
     this.cerrarTodoDesplegable();
     this.proveedorEditando.set(null);
     this.errorProveedorMsg.set('');
@@ -877,6 +891,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   abrirModal(): void {
+    if (this.bloquearSiVisor()) return;
     this.duplicadoConfirmado = '';
     const siguienteNum = this.obtenerSiguienteNumeroBoleta();
     const provs = this.proveedores();
@@ -1083,14 +1098,97 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     }
   }
 
-  ofrecerExpandir = signal(false);
+  // ----- Toca la foto para verla a tamaño completo, y ahi pellizcar para acercar/alejar -----
   boletaExpandida = signal(false);
-  boletaZoom = signal(false);
+  zoomEscala = signal(1);
+  zoomX = signal(0);
+  zoomY = signal(0);
+  private pinchInicio = { distancia: 0, escala: 1, tx: 0, ty: 0 };
+  private arrastreGrande = { activo: false, x: 0, y: 0 };
+
+  zoomTransform(): string {
+    return `translate(${this.zoomX()}px, ${this.zoomY()}px) scale(${this.zoomEscala()})`;
+  }
+
+  private distanciaEntreToques(t: TouchList): number {
+    const a = t[0];
+    const b = t[1];
+    return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY);
+  }
+
+  onTouchStartGrande(ev: TouchEvent): void {
+    if (ev.touches.length === 2) {
+      this.pinchInicio = {
+        distancia: this.distanciaEntreToques(ev.touches),
+        escala: this.zoomEscala(),
+        tx: this.zoomX(),
+        ty: this.zoomY()
+      };
+    } else if (ev.touches.length === 1 && this.zoomEscala() > 1) {
+      this.arrastreGrande = { activo: true, x: ev.touches[0].clientX - this.zoomX(), y: ev.touches[0].clientY - this.zoomY() };
+    }
+  }
+
+  onTouchMoveGrande(ev: TouchEvent): void {
+    if (ev.touches.length === 2) {
+      ev.preventDefault();
+      const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const midX = (ev.touches[0].clientX + ev.touches[1].clientX) / 2 - rect.left;
+      const midY = (ev.touches[0].clientY + ev.touches[1].clientY) / 2 - rect.top;
+
+      const distancia = this.distanciaEntreToques(ev.touches);
+      const escalaInicio = this.pinchInicio.escala;
+      const factor = distancia / (this.pinchInicio.distancia || distancia);
+      const nuevaEscala = Math.min(5, Math.max(1, escalaInicio * factor));
+
+      // Mantiene fijo el punto entre los dos dedos para que no "salte" la imagen.
+      const k = nuevaEscala / escalaInicio;
+      const nuevaX = midX - cx - (midX - cx - this.pinchInicio.tx) * k;
+      const nuevaY = midY - cy - (midY - cy - this.pinchInicio.ty) * k;
+
+      this.zoomEscala.set(nuevaEscala);
+      this.zoomX.set(nuevaEscala <= 1 ? 0 : nuevaX);
+      this.zoomY.set(nuevaEscala <= 1 ? 0 : nuevaY);
+    } else if (ev.touches.length === 1 && this.arrastreGrande.activo) {
+      ev.preventDefault();
+      this.zoomX.set(ev.touches[0].clientX - this.arrastreGrande.x);
+      this.zoomY.set(ev.touches[0].clientY - this.arrastreGrande.y);
+    }
+  }
+
+  onTouchEndGrande(ev: TouchEvent): void {
+    if (ev.touches.length < 2) this.pinchInicio.distancia = 0;
+    if (ev.touches.length === 0) this.arrastreGrande.activo = false;
+  }
+
+  dobleTapGrande(): void {
+    if (this.zoomEscala() > 1) {
+      this.zoomEscala.set(1);
+      this.zoomX.set(0);
+      this.zoomY.set(0);
+    } else {
+      this.zoomEscala.set(2.2);
+    }
+  }
+
+  private resetZoomGrande(): void {
+    this.zoomEscala.set(1);
+    this.zoomX.set(0);
+    this.zoomY.set(0);
+    this.pinchInicio = { distancia: 0, escala: 1, tx: 0, ty: 0 };
+    this.arrastreGrande = { activo: false, x: 0, y: 0 };
+  }
 
   expandirBoleta(): void {
-    this.ofrecerExpandir.set(false);
-    this.boletaZoom.set(false);
+    this.resetZoomGrande();
     this.boletaExpandida.set(true);
+  }
+
+  cerrarBoletaGrande(): void {
+    this.boletaExpandida.set(false);
+    this.resetZoomGrande();
   }
 
   nombresBoletas(compra: RegistroCompraMayorista): string[] {
@@ -1101,6 +1199,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.http.get(`${this.comprasUrl}/boleta-archivo/${nombres[indice]}`, { responseType: 'blob' }).subscribe({
       next: (blob) => {
         this.cerrarBoleta();
+        this.boletaExpandida.set(false);
         const url = URL.createObjectURL(blob);
         this.vistaBoleta.set({
           url,
@@ -1118,8 +1217,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   cerrarBoleta(): void {
-    this.ofrecerExpandir.set(false);
     this.boletaExpandida.set(false);
+    this.resetZoomGrande();
     const vista = this.vistaBoleta();
     if (vista) URL.revokeObjectURL(vista.url);
     this.vistaBoleta.set(null);

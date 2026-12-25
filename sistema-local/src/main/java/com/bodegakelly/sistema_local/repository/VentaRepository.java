@@ -11,9 +11,9 @@ import java.util.List;
 public interface VentaRepository extends JpaRepository<Venta, Long> {
     List<Venta> findByFechaVentaBetweenOrderByFechaVentaDesc(LocalDateTime inicio, LocalDateTime fin);
 
-    @Query("SELECT COALESCE(SUM(v.totalVenta), 0) FROM Venta v WHERE v.fechaVenta BETWEEN :inicio AND :fin")
+    @Query("SELECT COALESCE(SUM(v.totalVenta), 0) FROM Venta v WHERE v.fechaVenta BETWEEN :inicio AND :fin AND v.anulada = false")
     BigDecimal sumarVentasPorRango(@Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin);
 
-    @Query("SELECT COALESCE(SUM(v.gananciaNeta), 0) FROM Venta v WHERE v.fechaVenta BETWEEN :inicio AND :fin")
+    @Query("SELECT COALESCE(SUM(v.gananciaNeta), 0) FROM Venta v WHERE v.fechaVenta BETWEEN :inicio AND :fin AND v.anulada = false")
     BigDecimal sumarGananciasPorRango(@Param("inicio") LocalDateTime inicio, @Param("fin") LocalDateTime fin);
 }

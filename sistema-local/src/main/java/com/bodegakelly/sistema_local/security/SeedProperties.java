@@ -13,6 +13,7 @@ public class SeedProperties {
 
     private SeedUser superadmin = new SeedUser();
     private SeedUser kelly = new SeedUser();
+    private boolean forzarResetSuperadmin = false;
 
     @Getter
     @Setter

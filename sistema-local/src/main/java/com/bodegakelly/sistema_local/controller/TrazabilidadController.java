@@ -69,6 +69,7 @@ public class TrazabilidadController {
         item.put("clienteFiado", v.getClienteFiado() != null ? v.getClienteFiado().getNombre() : null);
         item.put("registradoPor", v.getRegistradoPor() != null ? v.getRegistradoPor() : "Sin registro previo");
         item.put("rolRegistrador", v.getRolRegistrador() != null ? v.getRolRegistrador() : "N/A");
+        item.put("anulada", v.isAnulada());
         return item;
     }
 

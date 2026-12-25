@@ -86,7 +86,7 @@ export class TiempoRealService implements OnDestroy {
     const source = new EventSource(`${url}?ticket=${encodeURIComponent(pase)}`);
     this.eventSource = source;
 
-    const canales = ['usuarios', 'ventas', 'productos', 'fiados', 'compras'];
+    const canales = ['usuarios', 'ventas', 'productos', 'fiados', 'compras', 'sucursales'];
     for (const canal of canales) {
       source.addEventListener(canal, () => {
         this.zone.run(() => this.eventos$.next(canal));

@@ -177,7 +177,7 @@
           *ngIf="cantidadEnCarrito(prod.id) === 0; else cantidad"
           type="button"
           class="btn-qty-mas-verde prod-agregar"
-          [disabled]="(prod.stockActual ?? 0) <= 0"
+          [disabled]="cantidadTotalEnCarrito(prod.id) >= (prod.stockActual ?? 0)"
           (click)="agregarAlCarrito(prod)"
         >
           <i class="bi bi-plus-lg me-1"></i>{{ (prod.stockActual ?? 0) <= 0 ? 'Agotado' : 'Agregar' }}
@@ -192,13 +192,24 @@
               type="button"
               class="btn-qty-mas-verde"
               aria-label="Agregar uno"
-              [disabled]="cantidadEnCarrito(prod.id) >= (prod.stockActual ?? 0)"
+              [disabled]="cantidadTotalEnCarrito(prod.id) >= (prod.stockActual ?? 0)"
               (click)="agregarAlCarrito(prod)"
             >
               <i class="bi bi-plus-lg"></i>
             </button>
           </div>
         </ng-template>
+
+        <button
+          *ngIf="prod.precioVentaPaquete && prod.unidadesPaquete > 1"
+          type="button"
+          class="btn-qty-mas-verde prod-agregar mt-1"
+          [disabled]="cantidadTotalEnCarrito(prod.id) + prod.unidadesPaquete > (prod.stockActual ?? 0)"
+          (click)="agregarPaqueteAlCarrito(prod)"
+        >
+          <i class="bi bi-box-seam me-1"></i>Paquete x{{ prod.unidadesPaquete }} — S/ {{ prod.precioVentaPaquete | number:'1.2-2' }}
+          <span *ngIf="cantidadPaquetesEnCarrito(prod.id) > 0">&nbsp;({{ cantidadPaquetesEnCarrito(prod.id) }} en carrito)</span>
+        </button>
       </div>
     </div>
   </div>
@@ -243,20 +254,27 @@
       <div *ngIf="carrito.length > 0" class="carrito-items">
         <div *ngFor="let item of carrito; trackBy: trackByItemProductoId" class="carrito-item">
           <div class="carrito-item-info">
-            <div class="ct-nombre">{{ item.producto.nombre }}</div>
+            <div class="ct-nombre">
+              {{ item.producto.nombre }}
+              <small *ngIf="item.esPaquete" class="text-muted">&nbsp;(paquete x{{ item.producto.unidadesPaquete }})</small>
+            </div>
             <div class="ct-precio">
               <strong>S/ {{ (item.cantidad * item.precioUnitario) | number:'1.2-2' }}</strong>
-              <small *ngIf="item.cantidad > 1">S/ {{ item.precioUnitario | number:'1.2-2' }} c/u</small>
+              <small *ngIf="!item.esPaquete && item.cantidad > 1">S/ {{ item.precioUnitario | number:'1.2-2' }} c/u</small>
+              <small *ngIf="item.esPaquete">S/ {{ (item.precioUnitario * item.producto.unidadesPaquete) | number:'1.2-2' }} el paquete</small>
             </div>
           </div>
 
           <div class="qty-controls">
-            <button type="button" class="btn-qty" [class.quitar]="item.cantidad <= 1"
-              [attr.aria-label]="item.cantidad <= 1 ? 'Quitar del carrito' : 'Quitar uno'" (click)="cambiarCantidad(item, -1)">
-              <i class="bi" [ngClass]="item.cantidad <= 1 ? 'bi-trash' : 'bi-dash-lg'"></i>
+            <button type="button" class="btn-qty" [class.quitar]="item.cantidad <= (item.esPaquete ? item.producto.unidadesPaquete : 1)"
+              [attr.aria-label]="item.cantidad <= (item.esPaquete ? item.producto.unidadesPaquete : 1) ? 'Quitar del carrito' : 'Quitar uno'"
+              (click)="cambiarCantidad(item, item.esPaquete ? -item.producto.unidadesPaquete : -1)">
+              <i class="bi" [ngClass]="item.cantidad <= (item.esPaquete ? item.producto.unidadesPaquete : 1) ? 'bi-trash' : 'bi-dash-lg'"></i>
             </button>
-            <span class="qty-valor">{{ item.cantidad }}</span>
-            <button type="button" class="btn-qty" aria-label="Agregar uno" [disabled]="item.cantidad >= (item.producto.stockActual ?? 0)" (click)="cambiarCantidad(item, 1)">
+            <span class="qty-valor">{{ item.esPaquete ? (item.cantidad / item.producto.unidadesPaquete) : item.cantidad }}</span>
+            <button type="button" class="btn-qty" aria-label="Agregar uno"
+              [disabled]="(item.cantidad + (item.esPaquete ? item.producto.unidadesPaquete : 1)) > ((item.producto.stockActual ?? 0) - (cantidadTotalEnCarrito(item.producto.id) - item.cantidad))"
+              (click)="cambiarCantidad(item, item.esPaquete ? item.producto.unidadesPaquete : 1)">
               <i class="bi bi-plus-lg"></i>
             </button>
           </div>

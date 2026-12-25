@@ -1,5 +1,6 @@
 package com.bodegakelly.sistema_local.service;
 
+import com.bodegakelly.sistema_local.dto.ProveedorRequest;
 import com.bodegakelly.sistema_local.model.Proveedor;
 import com.bodegakelly.sistema_local.repository.ProveedorRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +22,7 @@ public class ProveedorService {
     }
 
     @Transactional
-    public Proveedor crear(Proveedor request) {
+    public Proveedor crear(ProveedorRequest request) {
         String nombreLimpio = request.getNombre() == null ? "" : request.getNombre().trim();
         if (nombreLimpio.isEmpty()) {
             throw new IllegalArgumentException("El nombre del proveedor es obligatorio.");
@@ -52,7 +53,7 @@ public class ProveedorService {
     }
 
     @Transactional
-    public Proveedor actualizar(Long id, Proveedor request) {
+    public Proveedor actualizar(Long id, ProveedorRequest request) {
         Proveedor proveedor = proveedorRepository.findById(id)
                 .filter(p -> Boolean.TRUE.equals(p.getActivo()))
                 .orElseThrow(() -> new IllegalArgumentException("Proveedor no encontrado."));
@@ -69,10 +70,6 @@ public class ProveedorService {
 
         String telefono = limpiarOpcional(request.getTelefono());
         String referencia = limpiarOpcional(request.getReferencia());
-        if (nombre.length() > 120 || (telefono != null && telefono.length() > 25)
-                || (referencia != null && referencia.length() > 160)) {
-            throw new IllegalArgumentException("Uno de los datos es demasiado largo.");
-        }
 
         proveedor.setNombre(nombre);
         proveedor.setTelefono(telefono);

@@ -1,5 +1,6 @@
 package com.bodegakelly.sistema_local.controller;
 
+import com.bodegakelly.sistema_local.dto.ProveedorRequest;
 import com.bodegakelly.sistema_local.model.Proveedor;
 import com.bodegakelly.sistema_local.service.ProveedorService;
 import com.bodegakelly.sistema_local.service.SseService;
@@ -26,7 +27,7 @@ public class ProveedorController {
     }
 
     @PostMapping
-    public ResponseEntity<?> crear(@Valid @RequestBody Proveedor request) {
+    public ResponseEntity<?> crear(@Valid @RequestBody ProveedorRequest request) {
         try {
             Proveedor creado = proveedorService.crear(request);
             sseService.notificar("compras");
@@ -37,7 +38,7 @@ public class ProveedorController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<?> actualizar(@PathVariable Long id, @RequestBody Proveedor request) {
+    public ResponseEntity<?> actualizar(@PathVariable Long id, @Valid @RequestBody ProveedorRequest request) {
         try {
             Proveedor actualizado = proveedorService.actualizar(id, request);
             sseService.notificar("compras");

@@ -78,7 +78,7 @@
           </button>
 
           <div class="fd-rapidas">
-            <button type="button" class="btn-bw-solid" (click)="abrirFiado(c)">
+            <button type="button" class="btn-bw-solid btn-bw-fiar" (click)="abrirFiado(c)">
               <i class="bi bi-plus-circle me-1"></i>Fiar
             </button>
             <button type="button" class="btn-bw-outline" (click)="abrirPago(c)">
@@ -196,9 +196,19 @@
   }
 
   @if (clienteParaFiado(); as fdo) {
-    <div class="backdrop">
-      <div class="sheet modal-center fd-hoja">
-        <div class="sheet-top">
+    @if (fiadoMinimizado()) {
+      <button type="button" class="fd-burbuja" (click)="restaurarFiado()">
+        <span class="fd-burbuja-avatar">{{ obtenerIniciales(fdo.nombre) }}</span>
+        <span class="fd-burbuja-texto">Fiando a {{ fdo.nombre }}</span>
+        <i class="bi bi-chevron-up"></i>
+      </button>
+    }
+    <div class="backdrop" [class.fd-oculto]="fiadoMinimizado()" (click)="minimizarFiado()">
+      <div class="sheet modal-center fd-hoja" (click)="$event.stopPropagation()">
+        <div class="sheet-top"
+          (touchstart)="onArrastreFiadoInicio($event)" (touchmove)="onArrastreFiadoMover($event)"
+          (touchend)="onArrastreFiadoFin()" (touchcancel)="onArrastreFiadoFin()"
+          (mousedown)="onArrastreFiadoInicio($event)">
           <div>
             <h3>Fiar a {{ fdo.nombre }}</h3>
             <p class="meta">
@@ -274,7 +284,7 @@
             <span>Total S/</span>
             <input type="text" inputmode="decimal" placeholder="0.00" [(ngModel)]="montoFiado" (ngModelChange)="errorMsg.set('')" />
           </label>
-          <button type="button" class="btn-bw-solid" [disabled]="guardando()" (click)="confirmarFiado()">
+          <button type="button" class="btn-bw-solid btn-bw-guardar" [disabled]="guardando()" (click)="confirmarFiado()">
             <i class="bi bi-check2-circle me-1"></i>{{ guardando() ? 'Guardando...' : 'Guardar' }}
           </button>
         </div>
@@ -291,7 +301,8 @@
             </button>
           </div>
           <input type="search" placeholder="Escribe el nombre..." aria-label="Buscar producto"
-            [ngModel]="selectorTexto()" (ngModelChange)="selectorTexto.set($event)" />
+            [ngModel]="selectorTexto()" (ngModelChange)="selectorTexto.set($event)"
+            (keydown.enter)="onEnterSelectorBuscar()" />
           <div class="fd-resultados">
             @if (selectorTexto().trim()) {
               <button type="button" class="fd-libre" (click)="usarTextoLibre()">

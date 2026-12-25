@@ -75,7 +75,9 @@ public class UsuarioActualHelper {
             }
         }
 
-        return "ADMIN";
+        // Sin usuario ni rol detectable: no se inventa un rol con privilegios para
+        // el registro de auditoría/movimientos, para no maquillar quién lo hizo.
+        return "DESCONOCIDO";
     }
 
     private String extraerIdentificador(Object principal) {
@@ -96,6 +98,6 @@ public class UsuarioActualHelper {
         if (limpio.startsWith("ROLE_")) {
             limpio = limpio.substring(5);
         }
-        return limpio.isBlank() ? "ADMIN" : limpio;
+        return limpio.isBlank() ? "DESCONOCIDO" : limpio;
     }
 }

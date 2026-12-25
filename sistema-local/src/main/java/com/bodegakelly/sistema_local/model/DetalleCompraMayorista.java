@@ -21,7 +21,7 @@ public class DetalleCompraMayorista {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "producto_id")
-    private Producto producto;
+    private ProductoVariante producto;
 
     @Column(name = "producto_nombre", nullable = false, length = 150)
     private String productoNombre;

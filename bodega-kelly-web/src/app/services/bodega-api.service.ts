@@ -62,8 +62,6 @@ interface CacheEntry<T> {
 export class BodegaApiService {
   private http = inject(HttpClient);
   private readonly baseUrl = this.resolverBaseUrl();
-  private readonly ttlCacheMs = 5 * 60 * 1000;
-
   private cacheClientes: CacheEntry<ClienteFiado[]> | null = null;
   private cacheProductos: CacheEntry<any[]> | null = null;
 
@@ -79,8 +77,11 @@ export class BodegaApiService {
     return baseConfigurada.endsWith('/api') ? baseConfigurada : `${baseConfigurada}/api`;
   }
 
+  // Ya no expira por tiempo: se refresca solo cuando algo realmente cambia
+  // (guardar/editar/eliminar invalida el cache, y SSE avisa a los demás clientes).
+  // Así se evita el refresco cada 5 min que interrumpía mientras se agregaban productos.
   private esVigente(entry: CacheEntry<unknown> | null): boolean {
-    return !!entry && (Date.now() - entry.timestamp) < this.ttlCacheMs;
+    return !!entry;
   }
 
   invalidarCacheFiados(): void {
@@ -108,6 +109,38 @@ export class BodegaApiService {
 
   listarCategorias(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/categorias`);
+  }
+
+  listarMarcas(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/marcas`);
+  }
+
+  crearMarca(payload: { nombre: string }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/marcas`, payload);
+  }
+
+  actualizarMarca(id: number, payload: { nombre: string }): Observable<any> {
+    return this.http.put<any>(`${this.baseUrl}/marcas/${id}`, payload);
+  }
+
+  eliminarMarca(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/marcas/${id}`);
+  }
+
+  listarProductosBase(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/productos-base`);
+  }
+
+  crearProductoBase(payload: { nombreBase: string; marca?: { id: number } | null }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/productos-base`, payload);
+  }
+
+  actualizarProductoBase(id: number, payload: { nombreBase: string; marca?: { id: number } | null }): Observable<any> {
+    return this.http.put<any>(`${this.baseUrl}/productos-base/${id}`, payload);
+  }
+
+  eliminarProductoBase(id: number): Observable<any> {
+    return this.http.delete<any>(`${this.baseUrl}/productos-base/${id}`);
   }
 
   buscarProductoExternoPorCodigo(codigo: string): Observable<{ nombre: string } | null> {

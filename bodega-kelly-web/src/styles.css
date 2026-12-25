@@ -67,7 +67,7 @@ main.container [class*="container"] {
   background-image: none !important;
   box-shadow: none !important;
 }
-/* Deslizar dentro de una ventana no arrastra la página de atrás */
+
 .backdrop, .backdrop *, .cm-backdrop, .cm-backdrop *, .cm-modal-backdrop, .cm-modal-backdrop *,
 .cm-selector-fondo *, .modal-backdrop-custom *, .proveedor-popup-backdrop *, .carrito-drawer-backdrop *, .bk-drawer, .bk-drawer * {
   overscroll-behavior: contain;

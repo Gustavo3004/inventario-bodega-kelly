@@ -6,12 +6,12 @@ import com.bodegakelly.sistema_local.model.ClienteFiado;
 import com.bodegakelly.sistema_local.model.DetalleVenta;
 import com.bodegakelly.sistema_local.model.MovimientoFiado;
 import com.bodegakelly.sistema_local.model.MovimientoFiado.TipoMovimiento;
-import com.bodegakelly.sistema_local.model.Producto;
+import com.bodegakelly.sistema_local.model.ProductoVariante;
 import com.bodegakelly.sistema_local.model.Venta;
 import com.bodegakelly.sistema_local.model.Venta.MetodoPago;
 import com.bodegakelly.sistema_local.repository.ClienteFiadoRepository;
 import com.bodegakelly.sistema_local.repository.MovimientoFiadoRepository;
-import com.bodegakelly.sistema_local.repository.ProductoRepository;
+import com.bodegakelly.sistema_local.repository.ProductoVarianteRepository;
 import com.bodegakelly.sistema_local.repository.VentaRepository;
 import com.bodegakelly.sistema_local.security.UsuarioActualHelper;
 import lombok.RequiredArgsConstructor;
@@ -32,11 +32,12 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class BodegaService {
 
-    private final ProductoRepository productoRepo;
+    private final ProductoVarianteRepository productoRepo;
     private final VentaRepository ventaRepo;
     private final ClienteFiadoRepository clienteFiadoRepo;
     private final MovimientoFiadoRepository movimientoFiadoRepo;
     private final UsuarioActualHelper usuarioActualHelper;
+    private final AuditoriaService auditoriaService;
 
     @Transactional(readOnly = true)
     public DashboardResumenDTO obtenerResumenHoy() {
@@ -85,8 +86,8 @@ public class BodegaService {
         List<DetalleVenta> detalles = new ArrayList<>();
 
         for (VentaRequestDTO.ItemVentaDTO item : request.getItems()) {
-            Producto producto = productoRepo.findById(item.getProductoId())
-                    .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado ID: " + item.getProductoId()));
+            ProductoVariante producto = productoRepo.bloquearPorId(item.getProductoId())
+                    .orElseThrow(() -> new IllegalArgumentException("ProductoVariante no encontrado ID: " + item.getProductoId()));
 
             if (Boolean.FALSE.equals(producto.getActivo())) {
                 throw new IllegalArgumentException("El producto '" + producto.getNombre() + "' está inactivo.");
@@ -168,6 +169,69 @@ public class BodegaService {
         return ventaGuardada;
     }
 
+    // Revierte una venta: devuelve el stock de cada item y, si era fiado,
+    // descuenta la deuda y deja un movimiento ABONO para que quede trazado
+    // por qué bajó el saldo. No se borra la venta: queda marcada "anulada"
+    // para no perder el historial (ni en el resumen del día ni en las deudas).
+    @Transactional
+    public Venta anularVenta(Long ventaId) {
+        Venta venta = ventaRepo.findById(ventaId)
+                .orElseThrow(() -> new IllegalArgumentException("Venta no encontrada."));
+
+        if (venta.isAnulada()) {
+            throw new IllegalArgumentException("Esta venta ya estaba anulada.");
+        }
+
+        if (!venta.getFechaVenta().toLocalDate().isEqual(java.time.LocalDate.now())) {
+            throw new IllegalStateException("Solo se pueden anular ventas del día de hoy.");
+        }
+
+        for (DetalleVenta detalle : venta.getDetalles()) {
+            if (detalle.getProducto() == null) {
+                continue;
+            }
+            ProductoVariante producto = productoRepo.bloquearPorId(detalle.getProducto().getId()).orElse(null);
+            if (producto == null) {
+                continue;
+            }
+            BigDecimal stockActual = safeBigDecimal(producto.getStockActual());
+            producto.setStockActual(stockActual.add(safeBigDecimal(detalle.getCantidad())));
+            productoRepo.save(producto);
+        }
+
+        if (venta.getMetodoPago() == MetodoPago.FIADO && venta.getClienteFiado() != null) {
+            ClienteFiado cliente = clienteFiadoRepo.bloquearPorId(venta.getClienteFiado().getId()).orElse(null);
+            if (cliente != null) {
+                BigDecimal saldoActual = safeBigDecimal(cliente.getSaldoActual());
+                BigDecimal nuevoSaldo = saldoActual.subtract(safeBigDecimal(venta.getTotalVenta()));
+                if (nuevoSaldo.compareTo(BigDecimal.ZERO) < 0) {
+                    nuevoSaldo = BigDecimal.ZERO;
+                }
+                cliente.setSaldoActual(nuevoSaldo);
+                cliente.setFechaActualizacion(LocalDateTime.now());
+                clienteFiadoRepo.save(cliente);
+
+                MovimientoFiado mov = new MovimientoFiado();
+                mov.setCliente(cliente);
+                mov.setVenta(venta);
+                mov.setTipoMovimiento(TipoMovimiento.ABONO);
+                mov.setTipo("ABONO");
+                mov.setMonto(venta.getTotalVenta());
+                mov.setNota("Reversión por anulación de venta #" + venta.getId());
+                mov.setFechaMovimiento(LocalDateTime.now());
+                mov.setRegistradoPor(usuarioActualHelper.obtenerNombreRegistrador());
+                mov.setRolRegistrador(usuarioActualHelper.obtenerRolRegistrador());
+                movimientoFiadoRepo.save(mov);
+            }
+        }
+
+        venta.setAnulada(true);
+        venta.setAnuladaEn(LocalDateTime.now());
+        venta.setAnuladaPor(usuarioActualHelper.obtenerNombreRegistrador());
+        auditoriaService.registrar("ANULAR_VENTA", "Venta #" + venta.getId() + " (S/ " + venta.getTotalVenta() + ")");
+        return ventaRepo.save(venta);
+    }
+
     @Transactional(readOnly = true)
     public Object listarMovimientosConDetalle(Long clienteId) {
         List<MovimientoFiado> movimientos = movimientoFiadoRepo.findByClienteIdOrderByFechaMovimientoDesc(clienteId);
@@ -192,7 +256,7 @@ public class BodegaService {
             if (mov.getVenta() != null && mov.getVenta().getDetalles() != null) {
                 for (DetalleVenta det : mov.getVenta().getDetalles()) {
                     Map<String, Object> d = new LinkedHashMap<>();
-                    d.put("productoNombre", det.getProducto() != null ? det.getProducto().getNombre() : "Producto");
+                    d.put("productoNombre", det.getProducto() != null ? det.getProducto().getNombre() : "ProductoVariante");
                     d.put("cantidad", det.getCantidad());
                     d.put("precioUnitario", det.getPrecioUnitarioMomento());
                     d.put("subtotal", det.getSubtotal());

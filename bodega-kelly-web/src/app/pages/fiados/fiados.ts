@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal, computed } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, computed, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription, debounceTime } from 'rxjs';
@@ -9,6 +9,7 @@ import {
   NuevoClienteFiadoDTO
 } from '../../services/bodega-api.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
+import { AuthService } from '../../services/auth.service';
 
 interface ProductoSugerencia {
   id: number;
@@ -39,6 +40,7 @@ interface FilaFiadoItem {
 export class Fiados implements OnInit, OnDestroy {
   private api = inject(BodegaApiService);
   private tiempoReal = inject(TiempoRealService);
+  private authService = inject(AuthService);
   private sseSub?: Subscription;
   private siguienteFilaUid = 1;
 
@@ -63,6 +65,15 @@ export class Fiados implements OnInit, OnDestroy {
   errorMsg = signal('');
   exitoMsg = signal('');
   private timerExito: any;
+
+  /** VISOR solo puede ver: bloquea cualquier acción de escritura desde la UI. */
+  private bloquearSiVisor(): boolean {
+    if (this.authService.esVisor()) {
+      this.errorMsg.set('No tienes permisos con tu tipo de perfil.');
+      return true;
+    }
+    return false;
+  }
 
   mostrarFormulario = signal(false);
   nuevoCliente: NuevoClienteFiadoDTO = {
@@ -90,6 +101,8 @@ export class Fiados implements OnInit, OnDestroy {
   qrAmpliado = signal(false);
 
   clienteParaFiado = signal<ClienteFiado | null>(null);
+  fiadoMinimizado = signal(false);
+  private arrastreFiado = { activo: false, y0: 0, yActual: 0 };
   filasFiado = signal<FilaFiadoItem[]>([]);
   filaActivaIndex = signal<number | null>(null);
   montoFiado: number | string | null = null;
@@ -115,12 +128,25 @@ export class Fiados implements OnInit, OnDestroy {
   selectorFila = signal<number | null>(null);
   selectorTexto = signal('');
 
-  // Buscador de productos: coinciden todas las palabras, en cualquier orden.
+  // Buscador de productos: primero coincidencia exacta (todas las palabras, en
+  // cualquier orden). Si no hay nada, busca parecidos para tolerar jergas o
+  // errores de tipeo (ej. "piraña"/"pirana"/"pira" debe reconocer "Piña").
   resultadosSelector = computed(() => {
     const palabras = this.normalizarTexto(this.selectorTexto()).split(/\s+/).filter(Boolean);
+    if (palabras.length === 0) return [];
+
+    const exactos = this.productos().filter(p => palabras.every(w => p.busqueda.includes(w)));
+    if (exactos.length > 0) return exactos.slice(0, 30);
+
+    // Con palabras muy cortas (1-2 letras) el parecido da falsos positivos: se deja igual que antes.
+    if (palabras.some(w => w.length < 3)) return [];
+
     return this.productos()
-      .filter(p => palabras.every(w => p.busqueda.includes(w)))
-      .slice(0, 30);
+      .filter(p => {
+        const palabrasProducto = p.busqueda.split(/\s+/).filter(Boolean);
+        return palabras.every(w => palabrasProducto.some(pp => this.sePareceA(w, pp)));
+      })
+      .slice(0, 15);
   });
 
   totalDeuda = computed(() =>
@@ -266,7 +292,38 @@ export class Fiados implements OnInit, OnDestroy {
     return texto
       .toLowerCase()
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
+      .replace(/[\u0300-\u036f]/g, '')
+      // Quita apóstrofes/comillas para que "D'Onofrio" se busque igual como
+      // "donofrio", "dono", etc. sin que la tilde alta rompa la coincidencia.
+      .replace(/['’‘´`]/g, '');
+  }
+
+  // Distancia de edición (Levenshtein): cuántas letras hay que cambiar para
+  // convertir una palabra en la otra.
+  private distanciaEdicion(a: string, b: string): number {
+    const filas = a.length + 1;
+    const cols = b.length + 1;
+    const dp: number[][] = Array.from({ length: filas }, () => new Array(cols).fill(0));
+    for (let i = 0; i < filas; i++) dp[i][0] = i;
+    for (let j = 0; j < cols; j++) dp[0][j] = j;
+    for (let i = 1; i < filas; i++) {
+      for (let j = 1; j < cols; j++) {
+        const costo = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + costo);
+      }
+    }
+    return dp[filas - 1][cols - 1];
+  }
+
+  // Compara el inicio de dos palabras (aunque tengan distinto largo) para
+  // tolerar jergas o errores de tipeo: "piraña"/"pirana"/"pira" deben
+  // reconocer "Piña".
+  private sePareceA(palabra: string, palabraProducto: string): boolean {
+    const largo = Math.min(palabra.length, palabraProducto.length);
+    if (largo < 3) return palabra === palabraProducto;
+    const distancia = this.distanciaEdicion(palabra.slice(0, largo), palabraProducto.slice(0, largo));
+    const tolerancia = Math.max(1, Math.floor(largo / 3));
+    return distancia <= tolerancia;
   }
 
   private cargarProductosSugerencia(forzarRed = false): void {
@@ -367,6 +424,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   abrirNuevoCliente(): void {
+    if (this.bloquearSiVisor()) return;
     this.nuevoCliente = {
       nombre: '',
       telefono: '',
@@ -419,6 +477,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   abrirEditarCliente(cliente: ClienteFiado): void {
+    if (this.bloquearSiVisor()) return;
     this.clienteEditando.set(cliente);
     this.formEdicionCliente = {
       nombre: cliente.nombre || '',
@@ -473,6 +532,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   pedirConfirmarEliminarCliente(cliente: ClienteFiado): void {
+    if (this.bloquearSiVisor()) return;
     if (Number(cliente.saldoActual ?? 0) > 0) {
       this.errorMsg.set(`No puedes eliminar a "${cliente.nombre}" porque aún debe S/ ${Number(cliente.saldoActual).toFixed(2)}.`);
       return;
@@ -519,6 +579,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   abrirFiado(cliente: ClienteFiado): void {
+    if (this.bloquearSiVisor()) return;
     this.cargarProductosSugerencia();
     this.clienteParaFiado.set(cliente);
     this.filasFiado.set([this.crearFilaVacia()]);
@@ -531,11 +592,53 @@ export class Fiados implements OnInit, OnDestroy {
   cerrarFiado(): void {
     this.selectorFila.set(null);
     this.clienteParaFiado.set(null);
+    this.fiadoMinimizado.set(false);
     this.filasFiado.set([]);
     this.filaActivaIndex.set(null);
     this.montoFiado = null;
     this.notaExtraFiado = '';
     this.cargarClientes(false, true);
+  }
+
+  minimizarFiado(): void {
+    this.fiadoMinimizado.set(true);
+  }
+
+  restaurarFiado(): void {
+    this.fiadoMinimizado.set(false);
+  }
+
+  // Arrastrar la cabecera del modal hacia abajo lo minimiza a una burbuja,
+  // en vez de cerrarlo (así no se pierde lo que ya se llenó).
+  onArrastreFiadoInicio(ev: TouchEvent | MouseEvent): void {
+    const y = 'touches' in ev ? ev.touches[0].clientY : ev.clientY;
+    this.arrastreFiado = { activo: true, y0: y, yActual: y };
+  }
+
+  onArrastreFiadoMover(ev: TouchEvent | MouseEvent): void {
+    if (!this.arrastreFiado.activo) return;
+    const y = 'touches' in ev ? ev.touches[0].clientY : ev.clientY;
+    this.arrastreFiado.yActual = y;
+  }
+
+  onArrastreFiadoFin(): void {
+    if (!this.arrastreFiado.activo) return;
+    const delta = this.arrastreFiado.yActual - this.arrastreFiado.y0;
+    this.arrastreFiado.activo = false;
+    if (delta > 70) {
+      this.minimizarFiado();
+    }
+  }
+
+  @HostListener('window:mousemove', ['$event'])
+  onArrastreFiadoMoverVentana(ev: MouseEvent): void {
+    if (!this.arrastreFiado.activo) return;
+    this.onArrastreFiadoMover(ev);
+  }
+
+  @HostListener('window:mouseup')
+  onArrastreFiadoFinVentana(): void {
+    this.onArrastreFiadoFin();
   }
 
   agregarFilaFiado(): void {
@@ -588,7 +691,18 @@ export class Fiados implements OnInit, OnDestroy {
     const index = this.selectorFila();
     if (index === null) return;
     this.onEscribirFilaFiado(index, this.selectorTexto().trim());
+    // Queda vacío en vez de "0.00": que no tenga que borrar nada antes de escribir el precio real.
+    const actualizadas = this.filasFiado().map((f, i) =>
+      i === index ? { ...f, precioTexto: '', subtotalTexto: '', precioUnitario: 0, subtotal: 0 } : f
+    );
+    this.filasFiado.set(actualizadas);
     this.cerrarSelector();
+  }
+
+  // Enter en el buscador = anotarlo directo (así no hay que soltar el teclado para tocar el botón).
+  onEnterSelectorBuscar(): void {
+    if (!this.selectorTexto().trim()) return;
+    this.usarTextoLibre();
   }
 
   cambiarCantidad(index: number, paso: number): void {
@@ -817,6 +931,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   abrirPago(cliente: ClienteFiado): void {
+    if (this.bloquearSiVisor()) return;
     const saldoActual = Number(cliente.saldoActual ?? 0);
     if (saldoActual <= 0) {
       this.errorMsg.set('');
@@ -930,6 +1045,7 @@ export class Fiados implements OnInit, OnDestroy {
   }
 
   pedirConfirmarEliminarMovimiento(cliente: ClienteFiado, mov: MovimientoFiado): void {
+    if (this.bloquearSiVisor()) return;
     if (!mov?.id) return;
     this.errorMsg.set('');
     this.movimientoAEliminar.set({ cliente, mov });
@@ -1020,7 +1136,10 @@ export class Fiados implements OnInit, OnDestroy {
 
   private abrirWhatsApp(cliente: ClienteFiado, mensaje: string): void {
     const numero = this.formatearTelefonoPeru(cliente.telefono);
-    window.open(`https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`, '_blank', 'noopener,noreferrer');
+    // Antes se abría en pestaña nueva (_blank) y esa pestaña se quedaba en
+    // blanco de fondo al saltar a la app de WhatsApp. Navegando en la misma
+    // pestaña no queda nada abierto que haya que cerrar a mano.
+    window.location.href = `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`;
   }
 
   // Lo que quedaría debiendo después del pago que se está escribiendo.

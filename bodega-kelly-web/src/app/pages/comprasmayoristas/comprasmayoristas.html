@@ -279,29 +279,17 @@
           <div class="cm-fecha-hora">
             <div>
               <label>Fecha</label>
-              <div class="cm-date-fake">
+              <div class="cm-date-fake cm-date-fake-fijo">
                 <span>{{ formatearFechaVisual(fechaCompra()) }}</span>
                 <i class="bi bi-calendar3"></i>
-                <input
-                  type="date"
-                  class="cm-date-native"
-                  [ngModel]="fechaCompra()"
-                  (ngModelChange)="fechaCompra.set($event)"
-                />
               </div>
             </div>
 
             <div>
               <label>Hora</label>
-              <div class="cm-date-fake">
+              <div class="cm-date-fake cm-date-fake-fijo">
                 <span>{{ formatearHora12(horaCompra()) }}</span>
                 <i class="bi bi-clock"></i>
-                <input
-                  type="time"
-                  class="cm-date-native"
-                  [ngModel]="horaCompra()"
-                  (ngModelChange)="horaCompra.set($event)"
-                />
               </div>
             </div>
           </div>
@@ -518,13 +506,8 @@
         <iframe [src]="vista.segura" title="Boleta"></iframe>
         <a class="cm-visor-expandir" [href]="vista.segura" target="_blank"><i class="bi bi-arrows-fullscreen"></i> Expandir PDF</a>
       } @else {
-        <div class="cm-visor-foto" (click)="ofrecerExpandir.set(!ofrecerExpandir())">
+        <div class="cm-visor-foto" (click)="expandirBoleta()">
           <img [src]="vista.url" alt="Boleta del proveedor" />
-          @if (ofrecerExpandir()) {
-            <button type="button" class="cm-visor-expandir cm-visor-centro" (click)="$event.stopPropagation(); expandirBoleta()">
-              <i class="bi bi-arrows-fullscreen"></i> Expandir imagen
-            </button>
-          }
         </div>
         <small class="cm-visor-pista">Toca la imagen para ampliarla</small>
       }
@@ -540,15 +523,22 @@
       }
     </div>
   </div>
-  @if (boletaExpandida()) {
-    <div class="cm-grande" [class.cm-grande-zoom]="boletaZoom()">
-      <div class="cm-grande-scroll" (click)="boletaZoom.set(!boletaZoom())">
-        <img [src]="vista.url" alt="Boleta ampliada" />
+  @if (boletaExpandida() && !vista.pdf) {
+    <div class="cm-grande">
+      <div
+        class="cm-grande-scroll"
+        (touchstart)="onTouchStartGrande($event)"
+        (touchmove)="onTouchMoveGrande($event)"
+        (touchend)="onTouchEndGrande($event)"
+        (touchcancel)="onTouchEndGrande($event)"
+        (dblclick)="dobleTapGrande()"
+      >
+        <img [src]="vista.url" alt="Boleta ampliada" [style.transform]="zoomTransform()" />
       </div>
-      <button type="button" class="btn-close-x cm-grande-x" (click)="boletaExpandida.set(false)" aria-label="Cerrar imagen ampliada">
+      <button type="button" class="btn-close-x cm-grande-x" (click)="cerrarBoletaGrande()" aria-label="Cerrar imagen ampliada">
         <i class="bi bi-x-lg"></i>
       </button>
-      <span class="cm-grande-pista">{{ boletaZoom() ? 'Desliza para moverte · toca para alejar' : 'Toca para acercar' }}</span>
+      <span class="cm-grande-pista">{{ zoomEscala() > 1 ? 'Arrastra para moverte' : 'Pellizca para acercar' }}</span>
     </div>
   }
 }

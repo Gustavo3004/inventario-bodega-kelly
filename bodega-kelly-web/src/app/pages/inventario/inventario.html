@@ -75,6 +75,9 @@
         <span>{{ nombreCategoriaFiltro }}</span>
         <i class="bi" [class.bi-chevron-down]="!categoriaAbierta" [class.bi-chevron-up]="categoriaAbierta" aria-hidden="true"></i>
       </button>
+      <button *ngIf="categoriaFiltroId !== null" type="button" class="cat-limpiar" aria-label="Quitar filtro de categoría" (click)="limpiarCategoria()">
+        <i class="bi bi-x-lg"></i>
+      </button>
       <ng-container *ngIf="categoriaAbierta">
         <div class="cat-fondo" (click)="categoriaAbierta = false"></div>
         <div class="cat-lista">
@@ -92,29 +95,56 @@
 
   <p class="inv-conteo">{{ productosFiltrados.length }} producto(s)</p>
 
+  <ng-template #filaProducto let-p="p">
+    <div class="inv-fila">
+      <div class="inv-datos">
+        <div class="inv-nombre">{{ p.nombre }}</div>
+        <div class="inv-sub">{{ p.categoria?.nombre || 'Sin categoría' }}<ng-container *ngIf="p.marca?.nombre"> · {{ p.marca.nombre }}</ng-container><ng-container *ngIf="p.cantidadGramaje"> · {{ p.cantidadGramaje }}{{ p.unidadGramaje || '' | lowercase }}</ng-container></div>
+      </div>
+      <div class="inv-precio">
+        <small>Venta</small>
+        <strong>S/ {{ formatearDosDecimales(p.precioVentaActual) }}</strong>
+      </div>
+    </div>
+    <div class="inv-fila inv-extra">
+      <div class="inv-costos" *ngIf="!esVisor">
+        <span *ngIf="(p.unidadesPaquete ?? 1) > 1 && p.costoPaquete">Paq. x{{ p.unidadesPaquete }}: <b>S/ {{ formatearDosDecimales(p.costoPaquete) }}</b></span>
+        <span>Unidad: <b>S/ {{ formatearDosDecimales(p.costoCompraActual) }}</b></span>
+      </div>
+      <span class="stock-pill" [ngClass]="obtenerClaseStock(p.stockActual, p.stockMinimo)">Stock {{ p.stockActual ?? 0 }}</span>
+      <button *ngIf="esAdmin" type="button" class="btn-editar" aria-label="Editar producto" (click)="abrirModalEditar(p)">
+        <i class="bi bi-pencil"></i>
+      </button>
+    </div>
+  </ng-template>
+
   <div class="inv-lista" #inicioLista>
-    <article *ngFor="let p of productosVisibles; trackBy: trackByProductoId" class="inv-item">
-      <div class="inv-fila">
-        <div class="inv-datos">
-          <div class="inv-nombre">{{ p.nombre }}</div>
-          <div class="inv-sub">{{ p.categoria?.nombre || 'Sin categoría' }}</div>
-        </div>
-        <div class="inv-precio">
-          <small>Venta</small>
-          <strong>S/ {{ formatearDosDecimales(p.precioVentaActual) }}</strong>
-        </div>
-      </div>
-      <div class="inv-fila inv-extra">
-        <div class="inv-costos">
-          <span *ngIf="(p.unidadesPaquete ?? 1) > 1 && p.costoPaquete">Paq. x{{ p.unidadesPaquete }}: <b>S/ {{ formatearDosDecimales(p.costoPaquete) }}</b></span>
-          <span>Unidad: <b>S/ {{ formatearDosDecimales(p.costoCompraActual) }}</b></span>
-        </div>
-        <span class="stock-pill" [ngClass]="obtenerClaseStock(p.stockActual, p.stockMinimo)">Stock {{ p.stockActual ?? 0 }}</span>
-        <button *ngIf="esAdmin" type="button" class="btn-editar" aria-label="Editar producto" (click)="abrirModalEditar(p)">
-          <i class="bi bi-pencil"></i>
+    <ng-container *ngFor="let item of itemsVisibles; trackBy: trackByItemAgrupado">
+
+      <article *ngIf="item.tipo === 'simple'" class="inv-item">
+        <ng-container *ngTemplateOutlet="filaProducto; context: { p: item.producto }"></ng-container>
+      </article>
+
+      <article *ngIf="item.tipo === 'grupo'" class="inv-item inv-grupo" [class.abierto]="gruposExpandidos.has(item.plantilla.id)">
+        <button type="button" class="inv-grupo-cabecera" aria-haspopup="true" [attr.aria-expanded]="gruposExpandidos.has(item.plantilla.id)" (click)="toggleGrupo(item.plantilla.id)">
+          <div class="inv-datos">
+            <div class="inv-nombre"><i class="bi bi-collection me-1" aria-hidden="true"></i>{{ item.plantilla.nombreBase }}</div>
+            <div class="inv-sub">{{ item.variantes[0].categoria?.nombre || 'Sin categoría' }}<ng-container *ngIf="item.variantes[0].marca?.nombre"> · {{ item.variantes[0].marca.nombre }}</ng-container> · {{ item.variantes.length }} presentaciones</div>
+          </div>
+          <div class="inv-precio">
+            <small>Venta</small>
+            <strong>{{ rangoPrecioGrupo(item.variantes) }}</strong>
+          </div>
+          <i class="bi inv-grupo-chevron" [class.bi-chevron-down]="!gruposExpandidos.has(item.plantilla.id)" [class.bi-chevron-up]="gruposExpandidos.has(item.plantilla.id)" aria-hidden="true"></i>
         </button>
-      </div>
-    </article>
+        <div class="inv-grupo-variantes" *ngIf="gruposExpandidos.has(item.plantilla.id)">
+          <div class="inv-grupo-variante" *ngFor="let p of item.variantes; trackBy: trackByProductoId">
+            <ng-container *ngTemplateOutlet="filaProducto; context: { p: p }"></ng-container>
+          </div>
+        </div>
+      </article>
+
+    </ng-container>
     <p *ngIf="productosFiltrados.length === 0" class="inv-vacio">No hay productos que coincidan.</p>
   </div>
 
@@ -158,57 +188,165 @@
         <div class="row g-2 mb-3">
           <div class="col-12 col-sm-6">
             <label class="form-label fw-semibold small mb-1">Categoría *</label>
-            <select
-              class="form-select inv-select"
-              required
-              [(ngModel)]="formNuevo.categoriaPadreId"
-              (ngModelChange)="onCambioCategoriaPadre()"
-            >
-              <option [ngValue]="null">-- Elige categoría --</option>
-              <option *ngFor="let padre of categoriasPadre" [ngValue]="padre.id">
-                {{ padre.nombre }}
-              </option>
-            </select>
+            <div class="cat-desplegable">
+              <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="categoriaPadreNuevoAbierta" (click)="categoriaPadreNuevoAbierta = !categoriaPadreNuevoAbierta">
+                <i class="bi bi-tags" aria-hidden="true"></i>
+                <span>{{ nombreCategoriaPadreNuevo }}</span>
+                <i class="bi" [class.bi-chevron-down]="!categoriaPadreNuevoAbierta" [class.bi-chevron-up]="categoriaPadreNuevoAbierta" aria-hidden="true"></i>
+              </button>
+              <ng-container *ngIf="categoriaPadreNuevoAbierta">
+                <div class="cat-fondo" (click)="categoriaPadreNuevoAbierta = false"></div>
+                <div class="cat-lista">
+                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.categoriaPadreId === null" (click)="elegirCategoriaPadreNuevo(null)">-- Elige categoría --</button>
+                  <button type="button" class="cat-opcion" *ngFor="let padre of categoriasPadre" [class.activa]="formNuevo.categoriaPadreId === padre.id" (click)="elegirCategoriaPadreNuevo(padre.id)">{{ padre.nombre }}</button>
+                </div>
+              </ng-container>
+            </div>
           </div>
           <div class="col-12 col-sm-6">
             <label class="form-label fw-semibold small mb-1">Subcategoría *</label>
-            <select
-              class="form-select inv-select"
-              required
-              [(ngModel)]="formNuevo.categoriaId"
-              [disabled]="!formNuevo.categoriaPadreId"
-            >
-              <option [ngValue]="null">
-                {{ formNuevo.categoriaPadreId ? '-- Elige subcategoría --' : 'Primero elige categoría' }}
-              </option>
-              <option *ngFor="let sub of subcategoriasModal" [ngValue]="sub.id">
-                {{ sub.nombre }}
-              </option>
-            </select>
+            <div class="cat-desplegable">
+              <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="subcategoriaNuevoAbierta" [disabled]="!formNuevo.categoriaPadreId" (click)="subcategoriaNuevoAbierta = !subcategoriaNuevoAbierta">
+                <i class="bi bi-bookmark" aria-hidden="true"></i>
+                <span>{{ nombreSubcategoriaNuevo }}</span>
+                <i class="bi" [class.bi-chevron-down]="!subcategoriaNuevoAbierta" [class.bi-chevron-up]="subcategoriaNuevoAbierta" aria-hidden="true"></i>
+              </button>
+              <ng-container *ngIf="subcategoriaNuevoAbierta">
+                <div class="cat-fondo" (click)="subcategoriaNuevoAbierta = false"></div>
+                <div class="cat-lista">
+                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.categoriaId === null" (click)="elegirSubcategoriaNuevo(null)">-- Elige subcategoría --</button>
+                  <button type="button" class="cat-opcion" *ngFor="let sub of subcategoriasModal" [class.activa]="formNuevo.categoriaId === sub.id" (click)="elegirSubcategoriaNuevo(sub.id)">{{ sub.nombre }}</button>
+                </div>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-12">
+            <label class="form-label fw-semibold small mb-1">Marca (opcional)</label>
+            <div class="cat-desplegable">
+              <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="marcaNuevoAbierta" (click)="toggleMarcaNuevo()">
+                <i class="bi bi-award" aria-hidden="true"></i>
+                <span>{{ nombreMarcaNuevo }}</span>
+                <i class="bi" [class.bi-chevron-down]="!marcaNuevoAbierta" [class.bi-chevron-up]="marcaNuevoAbierta" aria-hidden="true"></i>
+              </button>
+              <ng-container *ngIf="marcaNuevoAbierta">
+                <div class="cat-fondo" (click)="marcaNuevoAbierta = false"></div>
+                <div class="cat-lista">
+                  <div class="cat-buscador">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text" placeholder="Buscar marca..." [(ngModel)]="filtroMarcaNuevo" (click)="$event.stopPropagation()" />
+                    <button *ngIf="filtroMarcaNuevo" type="button" class="cat-buscador-limpiar" aria-label="Borrar búsqueda" (click)="filtroMarcaNuevo = ''; $event.stopPropagation()">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.marcaId === null" (click)="elegirMarcaNuevo(null)">-- Sin marca --</button>
+                  <button type="button" class="cat-opcion" *ngFor="let m of marcasFiltradasNuevo" [class.activa]="formNuevo.marcaId === m.id" (click)="elegirMarcaNuevo(m.id)">{{ m.nombre }}</button>
+                  <p class="cat-sin-resultados" *ngIf="filtroMarcaNuevo && marcasFiltradasNuevo.length === 0">Sin resultados</p>
+                  <div class="cat-nueva-marca">
+                    <input type="text" placeholder="Nueva marca..." [(ngModel)]="nombreMarcaNuevaInput" (keydown.enter)="crearMarcaRapida('nuevo')" (click)="$event.stopPropagation()" />
+                    <button type="button" [disabled]="!nombreMarcaNuevaInput.trim() || guardandoMarcaNueva" (click)="crearMarcaRapida('nuevo')">
+                      <i class="bi bi-plus-lg"></i>
+                    </button>
+                  </div>
+                </div>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-12">
+            <label class="form-label fw-semibold small mb-1">Plantilla (opcional)</label>
+            <div class="cat-desplegable">
+              <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="productoBaseNuevoAbierto" (click)="toggleProductoBaseNuevo()">
+                <i class="bi bi-collection" aria-hidden="true"></i>
+                <span>{{ nombreProductoBaseNuevo }}</span>
+                <i class="bi" [class.bi-chevron-down]="!productoBaseNuevoAbierto" [class.bi-chevron-up]="productoBaseNuevoAbierto" aria-hidden="true"></i>
+              </button>
+              <ng-container *ngIf="productoBaseNuevoAbierto">
+                <div class="cat-fondo" (click)="productoBaseNuevoAbierto = false"></div>
+                <div class="cat-lista">
+                  <div class="cat-buscador">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text" placeholder="Buscar plantilla..." [(ngModel)]="filtroProductoBaseNuevo" (click)="$event.stopPropagation()" />
+                    <button *ngIf="filtroProductoBaseNuevo" type="button" class="cat-buscador-limpiar" aria-label="Borrar búsqueda" (click)="filtroProductoBaseNuevo = ''; $event.stopPropagation()">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.productoBaseId === null" (click)="elegirProductoBaseNuevo(null)">-- Sin plantilla --</button>
+                  <button type="button" class="cat-opcion" *ngFor="let pb of productosBaseFiltradosNuevo" [class.activa]="formNuevo.productoBaseId === pb.id" (click)="elegirProductoBaseNuevo(pb.id)">{{ pb.nombreBase }}</button>
+                  <p class="cat-sin-resultados" *ngIf="filtroProductoBaseNuevo && productosBaseFiltradosNuevo.length === 0">Sin resultados</p>
+                  <div class="cat-nueva-marca">
+                    <input type="text" placeholder="Nueva plantilla..." [(ngModel)]="nombreProductoBaseNuevaInput" (keydown.enter)="crearProductoBaseRapida('nuevo')" (click)="$event.stopPropagation()" />
+                    <button type="button" [disabled]="!nombreProductoBaseNuevaInput.trim() || guardandoProductoBaseNueva" (click)="crearProductoBaseRapida('nuevo')">
+                      <i class="bi bi-plus-lg"></i>
+                    </button>
+                  </div>
+                </div>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-7 col-sm-8">
+            <label class="form-label fw-semibold small mb-1">Contenido (opcional)</label>
+            <input
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="Ej: 600"
+              class="form-control inv-input"
+              [(ngModel)]="formNuevo.cantidadGramaje"
+            />
+          </div>
+          <div class="col-5 col-sm-4">
+            <label class="form-label fw-semibold small mb-1">Unidad</label>
+            <div class="cat-desplegable">
+              <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="unidadGramajeNuevoAbierta" (click)="unidadGramajeNuevoAbierta = !unidadGramajeNuevoAbierta">
+                <span>{{ formNuevo.unidadGramaje || '--' }}</span>
+                <i class="bi" [class.bi-chevron-down]="!unidadGramajeNuevoAbierta" [class.bi-chevron-up]="unidadGramajeNuevoAbierta" aria-hidden="true"></i>
+              </button>
+              <ng-container *ngIf="unidadGramajeNuevoAbierta">
+                <div class="cat-fondo" (click)="unidadGramajeNuevoAbierta = false"></div>
+                <div class="cat-lista">
+                  <button type="button" class="cat-opcion" *ngFor="let u of unidadesGramaje" [class.activa]="formNuevo.unidadGramaje === u" (click)="elegirUnidadGramajeNuevo(u)">{{ u }}</button>
+                </div>
+              </ng-container>
+            </div>
           </div>
         </div>
 
         <div class="row g-2 mb-3">
           <div class="col-12 col-sm-6">
             <label class="form-label fw-semibold small mb-1">Unidad de venta *</label>
-            <select class="form-select inv-select" required [(ngModel)]="formNuevo.unidadMedida">
-              <option value="UNIDAD">UNIDAD</option>
-              <option value="PAQUETE">PAQUETE</option>
-              <option value="TIRA">TIRA</option>
-              <option value="CAJA">CAJA</option>
-              <option value="KG">KG</option>
-              <option value="GRAMOS">GRAMOS</option>
-              <option value="LITROS">LITROS</option>
-              <option value="BOLSA">BOLSA</option>
-            </select>
+            <div class="cat-desplegable">
+              <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="unidadNuevoAbierta" (click)="unidadNuevoAbierta = !unidadNuevoAbierta">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>
+                <span>{{ formNuevo.unidadMedida }}</span>
+                <i class="bi" [class.bi-chevron-down]="!unidadNuevoAbierta" [class.bi-chevron-up]="unidadNuevoAbierta" aria-hidden="true"></i>
+              </button>
+              <ng-container *ngIf="unidadNuevoAbierta">
+                <div class="cat-fondo" (click)="unidadNuevoAbierta = false"></div>
+                <div class="cat-lista">
+                  <button type="button" class="cat-opcion" *ngFor="let u of unidadesVenta" [class.activa]="formNuevo.unidadMedida === u" (click)="elegirUnidadNuevo(u)">{{ u }}</button>
+                </div>
+              </ng-container>
+            </div>
           </div>
           <div class="col-12 col-sm-6">
             <label class="form-label fw-semibold small mb-1">Código de barras (opcional)</label>
             <div class="input-group">
               <input
                 type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
                 class="form-control inv-input"
-                [(ngModel)]="formNuevo.codigoBarras"
+                [ngModel]="formNuevo.codigoBarras"
+                (ngModelChange)="sanitizarCodigoBarrasNuevo($event)"
               />
               <button type="button" class="btn btn-outline-secondary" title="Escanear con la cámara" (click)="abrirEscanerNuevo()">
                 <i class="bi bi-upc-scan"></i>
@@ -256,6 +394,19 @@
                 class="form-control inv-input"
                 [(ngModel)]="formNuevo.costoPaquete"
                 (ngModelChange)="recalcularCostoDesdePaqueteNuevo()"
+              />
+            </div>
+            <div class="col-12" *ngIf="formNuevo.unidadesPaquete > 1">
+              <label class="form-label small fw-semibold mb-1 paquete-sublabel">
+                Precio venta del paquete completo (S/, opcional)
+              </label>
+              <input
+                type="number"
+                min="0.01"
+                step="0.10"
+                class="form-control inv-input"
+                placeholder="Ej: 15.00 para vender el paquete de {{ formNuevo.unidadesPaquete }} junto"
+                [(ngModel)]="formNuevo.precioVentaPaquete"
               />
             </div>
           </div>
@@ -355,6 +506,100 @@
           />
         </div>
 
+        <div class="mb-3">
+          <label class="form-label fw-semibold small mb-1">Marca (opcional)</label>
+          <div class="cat-desplegable">
+            <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="marcaEditAbierta" (click)="toggleMarcaEdit()">
+              <i class="bi bi-award" aria-hidden="true"></i>
+              <span>{{ nombreMarcaEdit }}</span>
+              <i class="bi" [class.bi-chevron-down]="!marcaEditAbierta" [class.bi-chevron-up]="marcaEditAbierta" aria-hidden="true"></i>
+            </button>
+            <ng-container *ngIf="marcaEditAbierta">
+              <div class="cat-fondo" (click)="marcaEditAbierta = false"></div>
+              <div class="cat-lista">
+                <div class="cat-buscador">
+                  <i class="bi bi-search" aria-hidden="true"></i>
+                  <input type="text" placeholder="Buscar marca..." [(ngModel)]="filtroMarcaEdit" (click)="$event.stopPropagation()" />
+                  <button *ngIf="filtroMarcaEdit" type="button" class="cat-buscador-limpiar" aria-label="Borrar búsqueda" (click)="filtroMarcaEdit = ''; $event.stopPropagation()">
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                </div>
+                <button type="button" class="cat-opcion" [class.activa]="formEdicion.marcaId === null" (click)="elegirMarcaEdit(null)">-- Sin marca --</button>
+                <button type="button" class="cat-opcion" *ngFor="let m of marcasFiltradasEdit" [class.activa]="formEdicion.marcaId === m.id" (click)="elegirMarcaEdit(m.id)">{{ m.nombre }}</button>
+                <p class="cat-sin-resultados" *ngIf="filtroMarcaEdit && marcasFiltradasEdit.length === 0">Sin resultados</p>
+                <div class="cat-nueva-marca">
+                  <input type="text" placeholder="Nueva marca..." [(ngModel)]="nombreMarcaNuevaInput" (keydown.enter)="crearMarcaRapida('edit')" (click)="$event.stopPropagation()" />
+                  <button type="button" [disabled]="!nombreMarcaNuevaInput.trim() || guardandoMarcaNueva" (click)="crearMarcaRapida('edit')">
+                    <i class="bi bi-plus-lg"></i>
+                  </button>
+                </div>
+              </div>
+            </ng-container>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold small mb-1">Plantilla (opcional)</label>
+          <div class="cat-desplegable">
+            <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="productoBaseEditAbierto" (click)="toggleProductoBaseEdit()">
+              <i class="bi bi-collection" aria-hidden="true"></i>
+              <span>{{ nombreProductoBaseEdit }}</span>
+              <i class="bi" [class.bi-chevron-down]="!productoBaseEditAbierto" [class.bi-chevron-up]="productoBaseEditAbierto" aria-hidden="true"></i>
+            </button>
+            <ng-container *ngIf="productoBaseEditAbierto">
+              <div class="cat-fondo" (click)="productoBaseEditAbierto = false"></div>
+              <div class="cat-lista">
+                <div class="cat-buscador">
+                  <i class="bi bi-search" aria-hidden="true"></i>
+                  <input type="text" placeholder="Buscar plantilla..." [(ngModel)]="filtroProductoBaseEdit" (click)="$event.stopPropagation()" />
+                  <button *ngIf="filtroProductoBaseEdit" type="button" class="cat-buscador-limpiar" aria-label="Borrar búsqueda" (click)="filtroProductoBaseEdit = ''; $event.stopPropagation()">
+                    <i class="bi bi-x-lg"></i>
+                  </button>
+                </div>
+                <button type="button" class="cat-opcion" [class.activa]="formEdicion.productoBaseId === null" (click)="elegirProductoBaseEdit(null)">-- Sin plantilla --</button>
+                <button type="button" class="cat-opcion" *ngFor="let pb of productosBaseFiltradosEdit" [class.activa]="formEdicion.productoBaseId === pb.id" (click)="elegirProductoBaseEdit(pb.id)">{{ pb.nombreBase }}</button>
+                <p class="cat-sin-resultados" *ngIf="filtroProductoBaseEdit && productosBaseFiltradosEdit.length === 0">Sin resultados</p>
+                <div class="cat-nueva-marca">
+                  <input type="text" placeholder="Nueva plantilla..." [(ngModel)]="nombreProductoBaseNuevaInput" (keydown.enter)="crearProductoBaseRapida('edit')" (click)="$event.stopPropagation()" />
+                  <button type="button" [disabled]="!nombreProductoBaseNuevaInput.trim() || guardandoProductoBaseNueva" (click)="crearProductoBaseRapida('edit')">
+                    <i class="bi bi-plus-lg"></i>
+                  </button>
+                </div>
+              </div>
+            </ng-container>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-7">
+            <label class="form-label fw-semibold small mb-1">Contenido (opcional)</label>
+            <input
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="Ej: 600"
+              class="form-control inv-input"
+              [(ngModel)]="formEdicion.cantidadGramaje"
+            />
+          </div>
+          <div class="col-5">
+            <label class="form-label fw-semibold small mb-1">Unidad</label>
+            <div class="cat-desplegable">
+              <button type="button" class="cat-boton" aria-haspopup="true" [attr.aria-expanded]="unidadGramajeEditAbierta" (click)="unidadGramajeEditAbierta = !unidadGramajeEditAbierta">
+                <span>{{ formEdicion.unidadGramaje || '--' }}</span>
+                <i class="bi" [class.bi-chevron-down]="!unidadGramajeEditAbierta" [class.bi-chevron-up]="unidadGramajeEditAbierta" aria-hidden="true"></i>
+              </button>
+              <ng-container *ngIf="unidadGramajeEditAbierta">
+                <div class="cat-fondo" (click)="unidadGramajeEditAbierta = false"></div>
+                <div class="cat-lista">
+                  <button type="button" class="cat-opcion" *ngFor="let u of unidadesGramaje" [class.activa]="formEdicion.unidadGramaje === u" (click)="elegirUnidadGramajeEdit(u)">{{ u }}</button>
+                </div>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+
         <div class="paquete-box mb-3">
           <div class="d-flex align-items-center justify-content-between gap-2">
             <div class="small">
@@ -397,6 +642,19 @@
                   class="form-control inv-input"
                   [(ngModel)]="formEdicion.costoPaquete"
                   (ngModelChange)="recalcularCostoDesdePaqueteEdit()"
+                />
+              </div>
+              <div class="col-12" *ngIf="formEdicion.unidadesPaquete > 1">
+                <label class="form-label small fw-semibold mb-1 paquete-sublabel">
+                  Precio venta del paquete completo (S/, opcional)
+                </label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.10"
+                  class="form-control inv-input"
+                  placeholder="Ej: 15.00 para vender el paquete de {{ formEdicion.unidadesPaquete }} junto"
+                  [(ngModel)]="formEdicion.precioVentaPaquete"
                 />
               </div>
             </div>
@@ -464,10 +722,12 @@
           <div class="d-flex gap-2">
             <input
               type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
               class="form-control inv-input"
               placeholder="Sin código"
-              [(ngModel)]="formEdicion.codigoBarras"
-              (ngModelChange)="avisoCodigoEdit = ''"
+              [ngModel]="formEdicion.codigoBarras"
+              (ngModelChange)="sanitizarCodigoBarrasEdit($event)"
             />
             <button type="button" class="btn-escanear-codigo-edit" aria-label="Escanear código de barras" (click)="abrirEscanerEditar()">
               <i class="bi bi-upc-scan"></i>

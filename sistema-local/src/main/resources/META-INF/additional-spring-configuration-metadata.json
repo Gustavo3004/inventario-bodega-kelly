@@ -53,5 +53,10 @@
     "name": "app.gemini.model",
     "type": "java.lang.String",
     "description": "A description for 'app.gemini.model'"
+  },
+  {
+    "name": "app.seed.forzar-reset-superadmin",
+    "type": "java.lang.String",
+    "description": "A description for 'app.seed.forzar-reset-superadmin'"
   }
 ]}

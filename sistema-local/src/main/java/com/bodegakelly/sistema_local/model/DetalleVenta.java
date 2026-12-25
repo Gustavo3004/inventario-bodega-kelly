@@ -20,7 +20,7 @@ public class DetalleVenta {
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "producto_id", nullable = false)
-    private Producto producto;
+    private ProductoVariante producto;
 
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal cantidad;

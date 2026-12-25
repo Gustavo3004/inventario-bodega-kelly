@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 import java.util.stream.Collectors;
 
@@ -28,6 +29,16 @@ public class GlobalExceptionHandler {
                 .filter(m -> m != null && !m.isBlank())
                 .collect(Collectors.joining(". "));
         return ResponseEntity.badRequest().body(mensaje.isBlank() ? "Datos inválidos." : mensaje);
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void manejarClienteDesconectado(AsyncRequestNotUsableException e) {
+        // El cliente (pestana cerrada, SSE cortado, red caida) ya no esta del otro lado
+        // cuando esto se dispara: no hay a quien responderle, e intentar construir y
+        // enviar un ResponseEntity aqui solo provoca otro "broken pipe" y ensucia los
+        // logs como si fuera un error grave. No se hace nada mas: Spring ya sabe que la
+        // respuesta quedo manejada con un metodo void.
+        log.debug("Cliente se desconecto antes de recibir la respuesta (ignorado): {}", e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

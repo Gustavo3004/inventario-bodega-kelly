@@ -421,16 +421,15 @@
   flex-shrink: 0;
 }
 
-.cm-date-native {
-  position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  opacity: 0 !important;
-  cursor: pointer;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none !important;
+.cm-date-fake-fijo {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+  color: #374151;
+  cursor: default;
+}
+
+.cm-date-fake-fijo i {
+  color: #6b7280;
 }
 
 .cm-items-header {
@@ -755,8 +754,8 @@
 .cm-modal .cm-campo { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; border: 2px solid #111827; border-radius: 10px; background: #fff; color: #111827; font-size: 0.95rem; font-weight: 700; text-align: left; line-height: 1.3; }
 .cm-campo span { min-width: 0; }
 .cm-campo .cm-vacio-txt { color: #9ca3af; }
-.cm-selector-fondo { position: fixed; inset: 0; z-index: 10020; display: flex; align-items: flex-end; justify-content: center; background: rgba(17, 24, 39, 0.55); }
-.cm-panel { display: flex; flex-direction: column; width: min(520px, 100%); height: 88dvh; padding: 14px 14px calc(12px + env(safe-area-inset-bottom)); border: 2px solid #111827; border-bottom: 0; border-radius: 20px 20px 0 0; background: #fff; box-sizing: border-box; }
+.cm-selector-fondo { position: fixed; inset: 0; z-index: 10020; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(17, 24, 39, 0.55); }
+.cm-panel { display: flex; flex-direction: column; width: min(520px, 100%); max-height: min(70dvh, 560px); padding: 14px; border: 2px solid #111827; border-radius: 20px; background: #fff; box-shadow: 0 8px 0 #111827; box-sizing: border-box; }
 .cm-panel * { box-sizing: border-box; }
 .cm-panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .cm-panel-top h3 { margin: 0; font-size: 1.15rem; font-weight: 900; }
@@ -784,15 +783,14 @@
 .cm-visor-foto { position: relative; display: flex; justify-content: center; min-height: 0; border: 2px solid #111827; border-radius: 12px; background: #f3f4f6; overflow: hidden; cursor: pointer; }
 .cm-visor-foto img { max-width: 100%; max-height: 68dvh; object-fit: contain; }
 .cm-visor-expandir { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 2px solid #111827; border-radius: 12px; background: #fff; color: #111827; font-weight: 800; text-decoration: none; box-shadow: 0 3px 0 #111827; }
-.cm-visor-centro { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
-.cm-visor-pista { text-align: center; font-size: 0.8rem; font-weight: 600; color: #6b7280; }
-.cm-visor-caja iframe { width: 100%; height: 66dvh; border: 2px solid #111827; border-radius: 12px; }
+
 .cm-grande { position: fixed; inset: 0; z-index: 10040; background: #000; }
-.cm-grande-scroll { width: 100%; height: 100%; overflow: auto; display: flex; }
-.cm-grande-scroll img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
-.cm-grande-zoom .cm-grande-scroll img { max-width: none; max-height: none; width: 250%; height: auto; }
+.cm-grande-scroll { width: 100%; height: 100%; overflow: hidden; display: flex; touch-action: none; }
+.cm-grande-scroll img { margin: auto; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center center; will-change: transform; user-select: none; -webkit-user-drag: none; }
 .cm-grande-x { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 14px; }
 .cm-grande-pista { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: rgba(17, 24, 39, 0.85); color: #fff; font-size: 0.78rem; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.cm-visor-pista { text-align: center; font-size: 0.8rem; font-weight: 600; color: #6b7280; }
+.cm-visor-caja iframe { width: 100%; height: 66dvh; border: 2px solid #111827; border-radius: 12px; }
 
 /* ===== Ventana de compra: productos con su propio desplazamiento ===== */
 .cm-hoja { display: flex; flex-direction: column; }
@@ -848,17 +846,12 @@
 .cm-rubros button.activo { background: #111827; color: #fff; }
 .cm-guardar-prov { width: 100%; min-height: 50px; margin-top: 16px; border: 2px solid #111827; border-radius: 12px; background: #16a34a; color: #fff; font-weight: 800; box-shadow: 0 3px 0 #111827; }
 .cm-guardar-prov:disabled { background: #e5e7eb; color: #9ca3af; border-color: #d1d5db; box-shadow: none; }
-/* El selector mide lo que su contenido: con pocos resultados se encoge, con muchos crece hasta el
-   tope (máximo, no fijo) y ahí adentro hace scroll. Al escribir, el tope sube para que el teclado
-   no tape los resultados.
-   OJO: se engancha a si el input TIENE TEXTO (:not(:placeholder-shown)), no solo a si tiene foco:
-   al tocar un resultado el input pierde el foco en el mismo instante del toque, y si el panel se
-   encogiera justo ahí, el tap caía en el lugar equivocado (el panel se movía debajo del dedo).
-   Por eso también es clave que .cm-panel-lista NUNCA use flex:1 (eso forzaría ocupar todo el alto
-   fijo aunque haya 1 solo resultado) — se queda siempre en "mide su contenido". */
-.cm-panel { height: auto; max-height: 78dvh; }
+/* Modal centrado (igual que el selector de productos en Fiados), no una hoja pegada abajo:
+   así, con pocos resultados, no se va al fondo de la pantalla y se esconde detrás del teclado.
+   Mide lo que su contenido (hasta un tope máximo) en vez de ocupar un alto fijo.
+   Por eso .cm-panel-lista NUNCA usa flex:1 (eso forzaría ocupar todo el alto fijo aunque
+   haya 1 solo resultado) — se queda siempre en "mide su contenido". */
 .cm-panel-lista { flex: 0 1 auto; min-height: 0; }
-.cm-panel:has(input:focus), .cm-panel:has(input:not(:placeholder-shown)) { max-height: 88dvh; }
 /* Proveedor ocupa el ancho libre; la fecha solo lo que necesita */
 .cm-hoja .cm-grid-2 { grid-template-columns: minmax(0, 1fr) 190px; align-items: stretch; }
 .cm-hoja .cm-grid-2 > div { display: flex; flex-direction: column; }

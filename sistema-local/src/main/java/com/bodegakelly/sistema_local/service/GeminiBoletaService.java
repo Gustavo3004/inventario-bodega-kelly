@@ -1,8 +1,8 @@
 package com.bodegakelly.sistema_local.service;
 
 import com.bodegakelly.sistema_local.dto.BoletaLecturaDTO;
-import com.bodegakelly.sistema_local.model.Producto;
-import com.bodegakelly.sistema_local.repository.ProductoRepository;
+import com.bodegakelly.sistema_local.model.ProductoVariante;
+import com.bodegakelly.sistema_local.repository.ProductoVarianteRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ public class GeminiBoletaService {
     );
     private static final long MAX_BYTES = 10L * 1024 * 1024; // 10 MB
 
-    private final ProductoRepository productoRepository;
+    private final ProductoVarianteRepository productoRepository;
     private final ObjectMapper objectMapper;
 
     @Value("${app.gemini.api-key:}")
@@ -191,14 +191,14 @@ public class GeminiBoletaService {
         }
         if (dto.getItems() == null) return;
 
-        List<Producto> activos = productoRepository.findByActivoTrue();
+        List<ProductoVariante> activos = productoRepository.findByActivoTrue();
 
         for (BoletaLecturaDTO.ItemBoletaLeidoDTO item : dto.getItems()) {
             int cantPres = (item.getCantidadPresentacion() != null && item.getCantidadPresentacion().compareTo(BigDecimal.ZERO) > 0)
                     ? item.getCantidadPresentacion().max(BigDecimal.ONE).intValue()
                     : 1;
 
-            Producto match = activos.stream()
+            ProductoVariante match = activos.stream()
                     .filter(p -> p.getId().equals(item.getProductoSugeridoId()))
                     .filter(p -> compartenPalabra(item.getDescripcionBoleta(), p.getNombre()))
                     .findFirst()

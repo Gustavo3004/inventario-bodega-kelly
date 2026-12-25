@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription, merge, debounceTime } from 'rxjs';
+import { Subscription, merge, debounceTime, timeout } from 'rxjs';
 import {
   BodegaApiService,
   ClienteFiado,
@@ -130,7 +130,7 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   trackByItemProductoId(_index: number, item: any): any {
-    return item?.producto?.id ?? _index;
+    return (item?.producto?.id ?? _index) + (item?.esPaquete ? '-paq' : '-un');
   }
 
   abrirCarrito(): void {
@@ -211,6 +211,22 @@ export class Vender implements OnInit, OnDestroy {
         if (!actualizado) return null;
         const stockReal = Number(actualizado.stockActual ?? 0);
         if (stockReal <= 0) return null;
+
+        if (item.esPaquete) {
+          const unidPaqAct = Number(actualizado.unidadesPaquete ?? 1);
+          const precioPaqAct = Number(actualizado.precioVentaPaquete ?? 0);
+          if (unidPaqAct <= 1 || precioPaqAct <= 0) return null;
+          const paquetesActuales = Math.floor(Number(item.cantidad) / unidPaqAct);
+          const paquetesDisponibles = Math.floor(stockReal / unidPaqAct);
+          const paquetesFinal = Math.min(paquetesActuales, paquetesDisponibles);
+          if (paquetesFinal <= 0) return null;
+          return {
+            ...item,
+            producto: actualizado,
+            cantidad: paquetesFinal * unidPaqAct,
+            precioUnitario: precioPaqAct / unidPaqAct
+          };
+        }
 
         return {
           ...item,
@@ -503,6 +519,7 @@ export class Vender implements OnInit, OnDestroy {
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
+      .replace(/['’‘´`]/g, '')
       .trim();
   }
 
@@ -702,8 +719,24 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   cantidadEnCarrito(productoId: number): number {
-    const item = this.carrito.find(i => i.producto.id === productoId);
+    const item = this.carrito.find(i => i.producto.id === productoId && !i.esPaquete);
     return item ? item.cantidad : 0;
+  }
+
+  // Suma TODO lo comprometido de un producto en el carrito (línea de unidades + línea de paquete),
+  // para validar contra el stock real sin pasarnos.
+  cantidadTotalEnCarrito(productoId: number): number {
+    return this.carrito
+      .filter(i => i.producto.id === productoId)
+      .reduce((sum, i) => sum + Number(i.cantidad ?? 0), 0);
+  }
+
+  // Cuántos paquetes completos hay en el carrito para este producto (para mostrarlo en la tarjeta).
+  cantidadPaquetesEnCarrito(productoId: number): number {
+    const item = this.carrito.find(i => i.producto.id === productoId && i.esPaquete);
+    if (!item) return 0;
+    const unidPaq = Number(item.producto?.unidadesPaquete ?? 1);
+    return unidPaq > 0 ? Math.round(item.cantidad / unidPaq) : 0;
   }
 
   agregarAlCarrito(producto: any): void {
@@ -717,18 +750,53 @@ export class Vender implements OnInit, OnDestroy {
       this.guardarBusquedaReciente(this.busqueda);
     }
 
-    const existente = this.carrito.find(item => item.producto.id === producto.id);
+    const comprometido = this.cantidadTotalEnCarrito(producto.id);
+    if (comprometido >= stockDisp) {
+      const disponible = Math.max(stockDisp - comprometido, 0);
+      this.mostrarPopupError(`Solo quedan ${disponible} unidad(es) de ${producto.nombre}.`);
+      return;
+    }
+
+    const existente = this.carrito.find(item => item.producto.id === producto.id && !item.esPaquete);
     if (existente) {
-      if (existente.cantidad >= stockDisp) {
-        this.mostrarPopupError(`Solo quedan ${stockDisp} unidad(es) de ${producto.nombre}.`);
-        return;
-      }
       existente.cantidad += 1;
     } else {
       this.carrito.push({
         producto: producto,
         cantidad: 1,
-        precioUnitario: producto.precioVentaActual
+        precioUnitario: producto.precioVentaActual,
+        esPaquete: false
+      });
+    }
+    this.sincronizarCarrito();
+    this.cdr.detectChanges();
+  }
+
+  // Vender el paquete completo como una línea aparte del carrito (no se mezcla con las
+  // unidades sueltas del mismo producto). Requiere que el producto tenga precioVentaPaquete
+  // configurado en Inventario y unidadesPaquete > 1.
+  agregarPaqueteAlCarrito(producto: any): void {
+    const unidPaq = Number(producto.unidadesPaquete ?? 1);
+    const precioPaq = Number(producto.precioVentaPaquete ?? 0);
+    if (unidPaq <= 1 || precioPaq <= 0) return;
+
+    const stockDisp = Number(producto.stockActual ?? 0);
+    const comprometido = this.cantidadTotalEnCarrito(producto.id);
+    if (comprometido + unidPaq > stockDisp) {
+      const disponible = Math.max(stockDisp - comprometido, 0);
+      this.mostrarPopupError(`Solo quedan ${disponible} unidad(es) disponibles de ${producto.nombre} (el paquete necesita ${unidPaq}).`);
+      return;
+    }
+
+    const existente = this.carrito.find(item => item.producto.id === producto.id && item.esPaquete);
+    if (existente) {
+      existente.cantidad += unidPaq;
+    } else {
+      this.carrito.push({
+        producto: producto,
+        cantidad: unidPaq,
+        precioUnitario: precioPaq / unidPaq,
+        esPaquete: true
       });
     }
     this.sincronizarCarrito();
@@ -758,15 +826,17 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   restarProductoCatalogo(producto: any): void {
-    const existente = this.carrito.find(item => item.producto.id === producto.id);
+    const existente = this.carrito.find(item => item.producto.id === producto.id && !item.esPaquete);
     if (!existente) return;
     this.cambiarCantidad(existente, -1);
   }
 
   cambiarCantidad(item: any, delta: number): void {
     const stockDisp = Number(item.producto.stockActual ?? 0);
-    if (delta > 0 && item.cantidad >= stockDisp) {
-      this.mostrarPopupError(`Solo quedan ${stockDisp} unidad(es) disponibles.`);
+    const otrosComprometidos = this.cantidadTotalEnCarrito(item.producto.id) - item.cantidad;
+    const disponibleParaEsta = stockDisp - otrosComprometidos;
+    if (delta > 0 && item.cantidad + delta > disponibleParaEsta) {
+      this.mostrarPopupError(`Solo quedan ${Math.max(disponibleParaEsta, 0)} unidad(es) disponibles.`);
       return;
     }
     item.cantidad = Math.round((item.cantidad + delta) * 1000) / 1000;
@@ -780,14 +850,16 @@ export class Vender implements OnInit, OnDestroy {
 
   fijarCantidad(item: any, valor: number): void {
     const stockDisp = Number(item.producto.stockActual ?? 0);
+    const otrosComprometidos = this.cantidadTotalEnCarrito(item.producto.id) - item.cantidad;
+    const disponibleParaEsta = Math.max(stockDisp - otrosComprometidos, 0);
     const num = Number(valor ?? 0);
     if (num <= 0) {
       this.eliminarDelCarrito(item);
       return;
     }
-    if (num > stockDisp) {
-      item.cantidad = stockDisp;
-      this.mostrarPopupError(`Solo quedan ${stockDisp} unidad(es) disponibles.`);
+    if (num > disponibleParaEsta) {
+      item.cantidad = disponibleParaEsta;
+      this.mostrarPopupError(`Solo quedan ${disponibleParaEsta} unidad(es) disponibles.`);
     } else {
       item.cantidad = Math.round(num * 1000) / 1000;
     }
@@ -796,7 +868,7 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   eliminarDelCarrito(item: any): void {
-    this.carrito = this.carrito.filter(i => i.producto.id !== item.producto.id);
+    this.carrito = this.carrito.filter(i => i !== item);
     if (this.carrito.length === 0) {
       this.cerrarCarrito();
     }
@@ -896,7 +968,7 @@ export class Vender implements OnInit, OnDestroy {
       items: listaItems
     };
 
-    this.api.registrarVenta(payload).subscribe({
+    this.api.registrarVenta(payload).pipe(timeout(15000)).subscribe({
       next: () => {
         this.carrito = [];
         this.cerrarCarrito();
@@ -912,10 +984,16 @@ export class Vender implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.guardando = false;
-        const msg =
-          typeof err?.error === 'string'
+        let msg: string;
+        if (err?.name === 'TimeoutError') {
+          msg = 'La conexión está muy lenta y no respondió a tiempo. No se puede confirmar si la venta se guardó: revisa en Trazabilidad antes de volver a intentarla, para no registrarla dos veces.';
+        } else if (err?.status === 0) {
+          msg = 'No hay conexión a internet. La venta NO se guardó: intenta de nuevo cuando vuelva la señal.';
+        } else {
+          msg = typeof err?.error === 'string'
             ? err.error
             : err?.error?.message || 'No se pudo registrar la venta.';
+        }
         this.mostrarPopupError(msg);
       }
     });

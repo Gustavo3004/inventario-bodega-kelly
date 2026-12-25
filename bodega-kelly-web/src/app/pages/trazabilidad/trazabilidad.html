@@ -45,7 +45,14 @@
       <article class="tz-item">
         <div class="tz-linea">
           <strong>{{ m.cliente }}</strong>
-          <span class="tz-monto" [class.pago]="m.tipo === 'ABONO'">{{ m.tipo === 'ABONO' ? 'Pagó' : 'Fió' }} S/ {{ m.monto | number:'1.2-2' }}</span>
+          <span class="tz-linea-der">
+            <span class="tz-monto" [class.pago]="m.tipo === 'ABONO'">{{ m.tipo === 'ABONO' ? 'Pagó' : 'Fió' }} S/ {{ m.monto | number:'1.2-2' }}</span>
+            @if (esHoy) {
+              <button type="button" class="tz-btn-tacho" aria-label="Borrar" title="Borrar" (click)="eliminarMovimientoFiado(m)" [disabled]="borrandoMovId() === m.id">
+                <i class="bi" [class.bi-trash3]="borrandoMovId() !== m.id" [class.bi-hourglass-split]="borrandoMovId() === m.id"></i>
+              </button>
+            }
+          </span>
         </div>
         @if (m.nota) {
           <p>{{ m.nota }}</p>
@@ -63,7 +70,14 @@
       <article class="tz-item">
         <div class="tz-linea">
           <strong>{{ cp.mayorista || 'Mayorista general' }}</strong>
-          <span class="tz-monto">S/ {{ cp.total | number:'1.2-2' }}</span>
+          <span class="tz-linea-der">
+            <span class="tz-monto">S/ {{ cp.total | number:'1.2-2' }}</span>
+            @if (esHoy) {
+              <button type="button" class="tz-btn-tacho" aria-label="Borrar compra" title="Borrar compra" (click)="eliminarCompraProveedor(cp)" [disabled]="borrandoCompraId() === cp.id">
+                <i class="bi" [class.bi-trash3]="borrandoCompraId() !== cp.id" [class.bi-hourglass-split]="borrandoCompraId() === cp.id"></i>
+              </button>
+            }
+          </span>
         </div>
         @if (cp.nota) {
           <p>{{ cp.nota }}</p>
@@ -84,7 +98,7 @@
     }
   } @else {
     @for (v of ventasVisibles(); track v.id) {
-      <article class="tz-item">
+      <article class="tz-item" [class.tz-anulada]="v.anulada">
         <div class="tz-linea">
           <strong>{{ v.clienteFiado || (v.metodoPago === 'YAPE_PLIN' ? 'Yape / Plin' : 'Efectivo') }}</strong>
           <span class="tz-monto">S/ {{ v.total | number:'1.2-2' }}</span>
@@ -92,13 +106,38 @@
         @if (v.metodoPago === 'FIADO') {
           <p>Venta fiada</p>
         }
+        @if (v.anulada) {
+          <p class="tz-anulada-etiqueta"><i class="bi bi-x-circle-fill"></i> Venta anulada</p>
+        }
         <div class="tz-quien">
           <span><i class="bi bi-person-fill"></i>{{ v.registradoPor }} <em>{{ v.rolRegistrador }}</em></span>
           <time>{{ v.fecha | date:'h:mm a' }}</time>
         </div>
+        @if (!v.anulada && esHoy) {
+          <button type="button" class="tz-btn-anular" (click)="anularVenta(v)" [disabled]="anulandoId() === v.id">
+            {{ anulandoId() === v.id ? 'Anulando…' : 'Anular venta' }}
+          </button>
+        }
       </article>
     } @empty {
       <p class="tz-vacio">No hay ventas este día.</p>
     }
+  }
+
+  @if (confirmacion(); as c) {
+    <div class="tz-confirm-backdrop" role="dialog" aria-modal="true" aria-labelledby="tz-confirm-mensaje" (click)="cancelarAccionPendiente()">
+      <div class="tz-confirm-card" (click)="$event.stopPropagation()">
+        <div class="tz-confirm-emblem" aria-hidden="true"><i class="bi bi-exclamation-triangle-fill"></i></div>
+        <p id="tz-confirm-mensaje" class="tz-confirm-mensaje">{{ c.mensaje }}</p>
+        <div class="tz-confirm-botones">
+          <button type="button" class="tz-confirm-cancelar" (click)="cancelarAccionPendiente()">Cancelar</button>
+          <button type="button" class="tz-confirm-aceptar" (click)="confirmarAccionPendiente()">Sí, borrar</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (toastMensaje(); as msg) {
+    <div class="tz-toast"><i class="bi bi-check-circle-fill"></i>{{ msg }}</div>
   }
 </div>

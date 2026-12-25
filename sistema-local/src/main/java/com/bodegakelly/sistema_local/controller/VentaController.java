@@ -51,4 +51,19 @@ public class VentaController {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> anularVenta(@PathVariable Long id) {
+        try {
+            Venta venta = bodegaService.anularVenta(id);
+            sseService.notificar("ventas");
+            sseService.notificar("productos");
+            if (venta.getClienteFiado() != null) {
+                sseService.notificar("fiados");
+            }
+            return ResponseEntity.ok(venta);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
 }

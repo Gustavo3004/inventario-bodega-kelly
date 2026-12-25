@@ -41,6 +41,15 @@ public class Venta {
     @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DetalleVenta> detalles = new ArrayList<>();
 
+    @Column(nullable = false)
+    private boolean anulada = false;
+
+    @Column(name = "anulada_en")
+    private LocalDateTime anuladaEn;
+
+    @Column(name = "anulada_por", length = 100)
+    private String anuladaPor;
+
     public enum MetodoPago {
         EFECTIVO, YAPE_PLIN, FIADO
     }

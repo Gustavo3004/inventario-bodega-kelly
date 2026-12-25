@@ -4,7 +4,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -28,7 +27,7 @@ public class SseService {
 
         try {
             emitter.send(SseEmitter.event().name("conectado").data("ok"));
-        } catch (IOException | IllegalStateException e) {
+        } catch (Exception e) {
             emitters.remove(emitter);
         }
 
@@ -36,10 +35,14 @@ public class SseService {
     }
 
     public void notificar(String evento) {
+        // Nunca debe reventar al que llama (ej. guardar un producto): un suscriptor
+        // muerto (pestaña cerrada, red cortada) puede tirar cualquier excepción al
+        // escribirle (IOException, IllegalStateException, AsyncRequestNotUsableException,
+        // etc.), y eso no debe tumbar la operacion real que disparo el aviso.
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name(evento).data("actualizado"));
-            } catch (IOException | IllegalStateException e) {
+            } catch (Exception e) {
                 emitters.remove(emitter);
             }
         }
@@ -50,7 +53,7 @@ public class SseService {
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name("ping").data("keepalive"));
-            } catch (IOException | IllegalStateException e) {
+            } catch (Exception e) {
                 emitters.remove(emitter);
             }
         }

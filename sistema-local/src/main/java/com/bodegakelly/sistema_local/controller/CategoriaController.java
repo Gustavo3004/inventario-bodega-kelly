@@ -2,7 +2,7 @@ package com.bodegakelly.sistema_local.controller;
 
 import com.bodegakelly.sistema_local.model.Categoria;
 import com.bodegakelly.sistema_local.repository.CategoriaRepository;
-import com.bodegakelly.sistema_local.repository.ProductoRepository;
+import com.bodegakelly.sistema_local.repository.ProductoVarianteRepository;
 import com.bodegakelly.sistema_local.service.SseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +17,7 @@ import java.util.Map;
 public class CategoriaController {
 
     private final CategoriaRepository categoriaRepository;
-    private final ProductoRepository productoRepository;
+    private final ProductoVarianteRepository productoRepository;
     private final SseService sseService;
 
     @GetMapping

@@ -1,9 +1,12 @@
 package com.bodegakelly.sistema_local.controller;
 
 import com.bodegakelly.sistema_local.dto.AuthResponse;
+import com.bodegakelly.sistema_local.dto.CambiarEstadoRequest;
 import com.bodegakelly.sistema_local.dto.CambiarPasswordRequest;
+import com.bodegakelly.sistema_local.dto.CambiarRolRequest;
 import com.bodegakelly.sistema_local.dto.LoginRequest;
 import com.bodegakelly.sistema_local.dto.RegisterRequest;
+import com.bodegakelly.sistema_local.dto.RestablecerPasswordRequest;
 import com.bodegakelly.sistema_local.model.Usuario;
 import com.bodegakelly.sistema_local.repository.UsuarioRepository;
 import com.bodegakelly.sistema_local.security.JwtService;
@@ -36,6 +39,7 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final SseService sseService;
     private final LoginAttemptService loginAttempts;
+    private final com.bodegakelly.sistema_local.service.AuditoriaService auditoriaService;
 
     private Usuario obtenerSolicitante(Authentication authentication) {
         if (authentication == null || authentication.getName() == null) {
@@ -215,7 +219,7 @@ public class AuthController {
     public ResponseEntity<?> cambiarRol(
             Authentication authentication,
             @PathVariable Long id,
-            @RequestBody Map<String, String> body
+            @Valid @RequestBody CambiarRolRequest body
     ) {
         Usuario solicitante = obtenerSolicitante(authentication);
         if (solicitante == null) {
@@ -236,7 +240,7 @@ public class AuthController {
 
         String rolSolicitante = normalizarRol(solicitante.getRol());
         String rolObjetivo = normalizarRol(objetivo.getRol());
-        String nuevoRol = normalizarRol(body.get("rol"));
+        String nuevoRol = normalizarRol(body.getRol());
 
         if ("SUPERADMIN".equals(rolObjetivo)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -270,6 +274,7 @@ public class AuthController {
 
         objetivo.setRol(nuevoRol);
         usuarioRepository.save(objetivo);
+        auditoriaService.registrar("CAMBIO_ROL", "Usuario '" + objetivo.getUsername() + "' ahora es " + nuevoRol);
         sseService.notificar("usuarios");
 
         return ResponseEntity.ok(Map.of(
@@ -283,7 +288,7 @@ public class AuthController {
     public ResponseEntity<?> cambiarEstado(
             Authentication authentication,
             @PathVariable Long id,
-            @RequestBody Map<String, Boolean> body
+            @Valid @RequestBody CambiarEstadoRequest body
     ) {
         Usuario solicitante = obtenerSolicitante(authentication);
         if (solicitante == null) {
@@ -322,14 +327,12 @@ public class AuthController {
                     .body(Map.of("message", "No puedes desactivar tu propia cuenta"));
         }
 
-        Boolean nuevoEstado = body.get("activo");
-        if (nuevoEstado == null) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("message", "Debe indicar el estado 'activo'"));
-        }
+        Boolean nuevoEstado = body.getActivo();
 
         objetivo.setActivo(nuevoEstado);
         usuarioRepository.save(objetivo);
+        auditoriaService.registrar("CAMBIO_ESTADO", "Usuario '" + objetivo.getUsername() + "' "
+                + (Boolean.TRUE.equals(nuevoEstado) ? "activado" : "desactivado"));
         sseService.notificar("usuarios");
 
         return ResponseEntity.ok(Map.of(
@@ -343,7 +346,7 @@ public class AuthController {
     public ResponseEntity<?> restablecerPasswordUsuario(
             Authentication authentication,
             @PathVariable Long id,
-            @RequestBody Map<String, String> body
+            @Valid @RequestBody RestablecerPasswordRequest body
     ) {
         Usuario solicitante = obtenerSolicitante(authentication);
         if (solicitante == null) {
@@ -377,11 +380,7 @@ public class AuthController {
                     .body(Map.of("message", "Un ADMIN solo puede cambiar la contraseña de usuarios VISOR"));
         }
 
-        String nuevaPassword = body.get("password");
-        if (nuevaPassword == null || nuevaPassword.trim().length() < 8) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("message", "La contraseña debe tener al menos 8 caracteres"));
-        }
+        String nuevaPassword = body.getPassword();
 
         if (demasiadoLarga(nuevaPassword)) {
             return ResponseEntity.badRequest()
@@ -390,6 +389,7 @@ public class AuthController {
 
         objetivo.setPassword(passwordEncoder.encode(nuevaPassword));
         usuarioRepository.save(objetivo);
+        auditoriaService.registrar("RESET_PASSWORD", "Contraseña restablecida para '" + objetivo.getUsername() + "'");
         sseService.notificar("usuarios");
 
         Map<String, String> respuesta = new HashMap<>();
@@ -486,8 +486,7 @@ public class AuthController {
 
         usuario.setPassword(passwordEncoder.encode(request.getPasswordNueva()));
         usuarioRepository.save(usuario);
-
-        // El cambio invalida las sesiones anteriores; esta recibe un token nuevo.
+        
         return ResponseEntity.ok(Map.of(
                 "message", "Contraseña actualizada correctamente",
                 "token", jwtService.generarToken(usuario)

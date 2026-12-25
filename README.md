@@ -131,3 +131,45 @@ npm start
 Abre `http://localhost:4200` e inicia sesión con el usuario y la contraseña que configuraste en `app.seed.superadmin.*` (o `app.seed.kelly.*`) en el paso 2.
 
 > En macOS, el archivo `Iniciar_Bodega_Kelly.command` hace los pasos 3 y 4 de un solo doble clic (y muestra la IP para entrar desde el celular en la misma red Wi-Fi).
+
+### Si se pierde el acceso al SUPERADMIN
+
+No hay que tocar la base de datos a mano. En `application.properties`:
+
+1. Pon `app.seed.forzar-reset-superadmin=true`.
+2. Define la contraseña nueva en `app.seed.superadmin.password`.
+3. Reinicia el backend una sola vez (la contraseña queda restablecida al arrancar).
+4. Vuelve a poner `app.seed.forzar-reset-superadmin=false` para que no se repita en cada reinicio.
+
+### Respaldo automático de la base de datos (en el servidor)
+
+`deploy/backup-db.sh` hace un `mysqldump` comprimido leyendo las credenciales
+directamente de `application.properties` (no hay que duplicarlas). Guarda los
+respaldos en `/root/backups-bodega-kelly` y borra los de más de 14 días.
+
+Para que corra solo todos los días a las 3am:
+
+```bash
+chmod +x deploy/backup-db.sh
+crontab -e
+# agregar esta línea:
+0 3 * * * /ruta/completa/al/proyecto/deploy/backup-db.sh >> /root/backups-bodega-kelly/backup.log 2>&1
+```
+
+Esto protege contra un error humano o un bug (se puede restaurar un día
+anterior), pero no contra la pérdida del droplet completo. Para eso, lo ideal
+es copiar también esos `.sql.gz` fuera del servidor (por ejemplo con `rclone`
+a Google Drive) — queda pendiente para cuando el proyecto ya esté estable.
+
+### Monitoreo: enterarse si el servidor se cae
+
+El backend expone `GET /actuator/health` sin login (solo dice "UP" o "DOWN",
+sin detalles internos). Para que avise si se cae sin depender de que alguien
+lo note a simple vista:
+
+1. Crea una cuenta gratis en [UptimeRobot](https://uptimerobot.com).
+2. Agrega un monitor tipo "HTTP(s)" apuntando a
+   `https://bodegakelly.gustavosystem.com/actuator/health`, cada 5 minutos.
+3. Configura la alerta por correo (o Telegram) para cuando deje de responder.
+
+Toma 5 minutos y es gratis; hazlo apenas el dominio esté apuntando al droplet.

@@ -245,6 +245,10 @@ public class FiadoService {
         MovimientoFiado mov = movimientoFiadoRepo.findById(movimientoId)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento de fiado no encontrado"));
 
+        if (!mov.getFechaMovimiento().toLocalDate().isEqual(java.time.LocalDate.now())) {
+            throw new IllegalStateException("Solo se pueden eliminar movimientos del día de hoy.");
+        }
+
         ClienteFiado cliente = mov.getCliente() != null
                 ? clienteFiadoRepo.bloquearPorId(mov.getCliente().getId()).orElse(null)
                 : null;

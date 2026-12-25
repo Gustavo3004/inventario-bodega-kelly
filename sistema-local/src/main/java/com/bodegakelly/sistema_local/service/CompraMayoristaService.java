@@ -18,7 +18,8 @@ public class CompraMayoristaService {
 
     private final CompraMayoristaRepository compraRepository;
     private final ProveedorRepository proveedorRepository;
-    private final ProductoRepository productoRepository;
+    private final ProductoVarianteRepository productoRepository;
+    private final AuditoriaService auditoriaService;
 
     @Transactional(readOnly = true)
     public List<CompraMayoristaResponse> listar() {
@@ -82,9 +83,9 @@ public class CompraMayoristaService {
                 throw new IllegalArgumentException("El costo para '" + nombreProd + "' no puede ser negativo.");
             }
 
-            Producto producto = null;
+            ProductoVariante producto = null;
             if (itemReq.productoId() != null) {
-                producto = productoRepository.findById(itemReq.productoId()).orElse(null);
+                producto = productoRepository.bloquearPorId(itemReq.productoId()).orElse(null);
             }
 
             if (producto != null && Boolean.TRUE.equals(producto.getActivo())) {
@@ -95,12 +96,26 @@ public class CompraMayoristaService {
                 producto.setUnidadesPaquete(unidades);
 
                 if (costoPaquete.compareTo(BigDecimal.ZERO) > 0) {
-                    producto.setCostoPaquete(costoPaquete);
                     BigDecimal costoUnitario = costoPaquete.divide(
                             BigDecimal.valueOf(unidades),
                             2,
                             RoundingMode.HALF_UP
                     );
+                    // Si el costo por unidad superara el precio de venta, casi siempre es
+                    // porque se registraron mal las unidades (ej. se puso "1" pensando en
+                    // una unidad suelta, pero el costo cargado es el de la caja completa).
+                    // Se bloquea para no guardar un costo/precio corrupto en el producto.
+                    BigDecimal precioVenta = producto.getPrecioVentaActual();
+                    if (precioVenta != null && precioVenta.compareTo(BigDecimal.ZERO) > 0
+                            && costoUnitario.compareTo(precioVenta) > 0) {
+                        throw new IllegalArgumentException(
+                                "El costo por unidad de '" + nombreProd + "' (S/ " + costoUnitario
+                                        + ") quedaría mayor al precio de venta (S/ " + precioVenta
+                                        + "). Revisa las unidades: puede que el costo cargado sea "
+                                        + "el de la caja/paquete completo y no el de una sola unidad."
+                        );
+                    }
+                    producto.setCostoPaquete(costoPaquete);
                     producto.setCostoCompraActual(costoUnitario);
                 }
 
@@ -142,10 +157,19 @@ public class CompraMayoristaService {
         CompraMayorista compra = compraRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("La compra no existe."));
 
+        if (compra.getFechaCompra() != null
+                && !compra.getFechaCompra().toLocalDate().isEqual(java.time.LocalDate.now())) {
+            throw new IllegalStateException("Solo se pueden eliminar compras del día de hoy.");
+        }
+
         if (compra.getItems() != null) {
             for (DetalleCompraMayorista det : compra.getItems()) {
-                Producto producto = det.getProducto();
-                if (producto != null && det.getUnidades() != null && det.getUnidades() > 0) {
+                ProductoVariante productoRef = det.getProducto();
+                if (productoRef != null && det.getUnidades() != null && det.getUnidades() > 0) {
+                    ProductoVariante producto = productoRepository.bloquearPorId(productoRef.getId()).orElse(null);
+                    if (producto == null) {
+                        continue;
+                    }
                     BigDecimal stockActual = producto.getStockActual() != null
                             ? producto.getStockActual()
                             : BigDecimal.ZERO;
@@ -159,6 +183,8 @@ public class CompraMayoristaService {
             }
         }
 
+        auditoriaService.registrar("ELIMINAR_COMPRA", "Compra #" + compra.getId() + " a '"
+                + compra.getMayorista() + "' (S/ " + compra.getTotalCompra() + ")");
         compraRepository.delete(compra);
     }
 

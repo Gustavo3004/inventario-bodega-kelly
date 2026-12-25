@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Bodega Kelly</title>
   <base href="/">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
   <meta name="theme-color" content="#111827">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,7 +15,6 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1">
   <link rel="apple-touch-icon" href="icon-192.png?v=1">
   <link rel="manifest" href="manifest.webmanifest">
-  <!-- Esqueleto de la app: se pinta antes de que lleguen Angular y los estilos -->
   <style>
     html, body { margin: 0; background: #fff; }
     #bk-carga { position: fixed; inset: 0; z-index: 99999; background: #fff; font-family: system-ui, -apple-system, sans-serif; }
@@ -35,7 +34,6 @@
   <script src="https://cdn.jsdelivr.net/npm/barcode-detector@3/dist/iife/polyfill.min.js"></script>
 </head>
 <body>
-  <!-- Angular reemplaza este contenido cuando termina de arrancar -->
   <app-root>
     <div id="bk-carga" role="status" aria-label="Cargando Bodega Kelly">
       <header><b></b><b></b>Bodega Kelly</header>

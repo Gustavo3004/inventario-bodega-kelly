@@ -244,10 +244,58 @@
 
 }
 
-/* Lo principal (Fiados y Compras) ocupa todo el ancho */
-.tile-bw.tile-bw-principal { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'icono titulo' 'icono sub'; column-gap: 14px; align-content: center; justify-items: start; min-height: 104px; padding: 16px; background: #111827; color: #fff; text-align: left; }
-.tile-bw-principal .tile-icono-wrap { grid-area: icono; margin: 0; align-self: center; color: #111827; }
-.tile-bw-principal .tile-titulo { grid-area: titulo; align-self: end; margin: 0; font-size: 1.25rem; }
-.tile-bw-principal .tile-sub { grid-area: sub; align-self: start; color: #d1d5db; }
+/* Lo principal (Fiados, Compras, Resumen) ocupa todo el ancho y destaca mas */
+.tile-bw.tile-bw-principal { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'icono titulo' 'icono sub'; column-gap: 20px; align-content: center; justify-items: start; min-height: 168px; padding: 28px 24px; background: #111827; color: #fff; text-align: left; }
+.tile-bw-principal .tile-icono-wrap { grid-area: icono; margin: 0; align-self: center; color: #111827; width: 92px; height: 92px; font-size: 2.7rem; }
+.tile-bw-principal .tile-titulo { grid-area: titulo; align-self: end; margin: 0; font-size: 1.85rem; }
+.tile-bw-principal .tile-sub { grid-area: sub; align-self: start; color: #d1d5db; font-size: 1rem; }
 .tile-bw.tile-bw-principal:active { background: #1f2937; color: #fff; }
+
+@media (max-width: 480px) {
+  .tile-bw.tile-bw-principal { min-height: 140px; padding: 22px 18px; column-gap: 16px; }
+  .tile-bw-principal .tile-icono-wrap { width: 76px; height: 76px; font-size: 2.2rem; }
+  .tile-bw-principal .tile-titulo { font-size: 1.5rem; }
+  .tile-bw-principal .tile-sub { font-size: 0.9rem; }
+}
 .tile-bw:not(.tile-bw-principal) { background: #fff; }
+
+.inicio-mas-boton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px 16px;
+  border: 2px solid var(--negro-puro);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--negro-puro);
+  font-size: 0.9rem;
+  font-weight: 800;
+  box-shadow: 0 3px 0 var(--negro-puro);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.14s ease, color 0.14s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.inicio-mas-boton:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--negro-puro);
+  background: #e2e8f0;
+}
+
+.inicio-mas-boton[aria-expanded="true"] {
+  background: var(--negro-puro);
+  color: #fff;
+}
+
+.menu-grid-secundarios {
+  margin-top: 14px;
+  animation: inicioSecundariosIn 0.16s ease-out;
+}
+
+@keyframes inicioSecundariosIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

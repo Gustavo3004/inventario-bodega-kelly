@@ -27,6 +27,10 @@ export class Inventario implements OnInit, OnDestroy {
     return this.authService.esAdmin();
   }
 
+  get esVisor(): boolean {
+    return this.authService.esVisor();
+  }
+
   productos: any[] = [];
   categorias: any[] = [];
 
@@ -45,12 +49,14 @@ export class Inventario implements OnInit, OnDestroy {
     this.categoriaAbierta = false;
   }
 
-  // Al escribir se busca en todo el catálogo, no solo en la categoría elegida.
+  // Al escribir, se busca solo dentro de la categoría elegida (si hay una activa).
   alBuscar(): void {
-    if (this.filtroTexto.trim()) {
-      this.categoriaFiltroId = null;
-    }
     this.categoriaAbierta = false;
+    this.cdr.detectChanges();
+  }
+
+  limpiarCategoria(): void {
+    this.categoriaFiltroId = null;
     this.cdr.detectChanges();
   }
 
@@ -66,15 +72,22 @@ export class Inventario implements OnInit, OnDestroy {
   avisoCompletarCodigo: string = '';
   guardandoCompletarCodigo: boolean = false;
   catalogoCompletoProductos: any[] = [];
+  marcas: any[] = [];
+  productosBase: any[] = [];
   mostrarPaqueteNuevo: boolean = false;
   precioVentaNuevoTexto: string = '';
   formNuevo: {
     nombre: string;
     categoriaPadreId: number | null;
     categoriaId: number | null;
+    marcaId: number | null;
+    productoBaseId: number | null;
+    cantidadGramaje: number | null;
+    unidadGramaje: string | null;
     unidadMedida: string;
     unidadesPaquete: number;
     costoPaquete: number | null;
+    precioVentaPaquete: number | null;
     costoCompraActual: number;
     precioVentaActual: number;
     stockActual: number | null;
@@ -87,16 +100,26 @@ export class Inventario implements OnInit, OnDestroy {
   precioVentaEditTexto: string = '';
   formEdicion: {
     nombre: string;
+    marcaId: number | null;
+    productoBaseId: number | null;
+    cantidadGramaje: number | null;
+    unidadGramaje: string | null;
     unidadesPaquete: number;
     costoPaquete: number;
+    precioVentaPaquete: number | null;
     costoCompraActual: number;
     precioVentaActual: number;
     stockActual: number | null;
     codigoBarras: string;
   } = {
     nombre: '',
+    marcaId: null,
+    productoBaseId: null,
+    cantidadGramaje: null,
+    unidadGramaje: null,
     unidadesPaquete: 1,
     costoPaquete: 0,
+    precioVentaPaquete: null,
     costoCompraActual: 0,
     precioVentaActual: 0,
     stockActual: 0,
@@ -112,6 +135,7 @@ export class Inventario implements OnInit, OnDestroy {
   mensajeExito: string = '';
   mensajeError: string = '';
   private timerToast: any;
+  private ultimaRecargaManual = 0;
 
   ngOnInit(): void {
     this.cargarDatos();
@@ -120,7 +144,9 @@ export class Inventario implements OnInit, OnDestroy {
       this.tiempoReal.escuchar('productos'),
       this.tiempoReal.escuchar('ventas'),
       this.tiempoReal.escuchar('compras'),
-      this.tiempoReal.escuchar('categorias')
+      this.tiempoReal.escuchar('categorias'),
+      this.tiempoReal.escuchar('marcas'),
+      this.tiempoReal.escuchar('productos-base')
     )
       .pipe(debounceTime(250))
       .subscribe(() => {
@@ -130,7 +156,8 @@ export class Inventario implements OnInit, OnDestroy {
           !this.productoAEliminar &&
           !this.guardandoNuevo &&
           !this.guardandoEdicion &&
-          !this.eliminando
+          !this.eliminando &&
+          Date.now() - this.ultimaRecargaManual > 800
         ) {
           this.cargarDatos(true);
         }
@@ -163,15 +190,22 @@ export class Inventario implements OnInit, OnDestroy {
   private estadoInicialNuevo(
     categoriaPadreIdPersistente: number | null = null,
     categoriaIdPersistente: number | null = null,
-    unidadPersistente: string = 'UNIDAD'
+    unidadPersistente: string = 'UNIDAD',
+    marcaIdPersistente: number | null = null,
+    productoBaseIdPersistente: number | null = null
   ) {
     return {
       nombre: '',
       categoriaPadreId: categoriaPadreIdPersistente,
       categoriaId: categoriaIdPersistente,
+      marcaId: marcaIdPersistente,
+      productoBaseId: productoBaseIdPersistente,
+      cantidadGramaje: null,
+      unidadGramaje: null,
       unidadMedida: unidadPersistente,
       unidadesPaquete: 1,
       costoPaquete: null,
+      precioVentaPaquete: null,
       costoCompraActual: 0,
       precioVentaActual: 0,
       stockActual: null,
@@ -194,6 +228,26 @@ export class Inventario implements OnInit, OnDestroy {
     this.api.listarCategorias().subscribe({
       next: (data) => {
         this.categorias = Array.isArray(data) ? data : [];
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.cdr.detectChanges();
+      }
+    });
+
+    this.api.listarMarcas().subscribe({
+      next: (data) => {
+        this.marcas = Array.isArray(data) ? data : [];
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.cdr.detectChanges();
+      }
+    });
+
+    this.api.listarProductosBase().subscribe({
+      next: (data) => {
+        this.productosBase = Array.isArray(data) ? data : [];
         this.cdr.detectChanges();
       },
       error: () => {
@@ -244,18 +298,286 @@ export class Inventario implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
+  readonly unidadesVenta: string[] = ['UNIDAD', 'PAQUETE', 'TIRA', 'CAJA', 'KG', 'GRAMOS', 'LITROS', 'BOLSA', 'DECENA', 'DOCENA'];
+  categoriaPadreNuevoAbierta = false;
+  subcategoriaNuevoAbierta = false;
+  unidadNuevoAbierta = false;
+  marcaNuevoAbierta = false;
+  marcaEditAbierta = false;
+  nombreMarcaNuevaInput = '';
+  guardandoMarcaNueva = false;
+  filtroMarcaNuevo = '';
+  filtroMarcaEdit = '';
+
+  get marcasFiltradasNuevo(): any[] {
+    const q = this.normalizarTexto(this.filtroMarcaNuevo);
+    if (!q) return this.marcas;
+    return this.marcas.filter(m => this.normalizarTexto(m.nombre).includes(q));
+  }
+
+  get marcasFiltradasEdit(): any[] {
+    const q = this.normalizarTexto(this.filtroMarcaEdit);
+    if (!q) return this.marcas;
+    return this.marcas.filter(m => this.normalizarTexto(m.nombre).includes(q));
+  }
+
+  toggleMarcaNuevo(): void {
+    this.marcaNuevoAbierta = !this.marcaNuevoAbierta;
+    if (this.marcaNuevoAbierta) { this.filtroMarcaNuevo = ''; }
+  }
+
+  toggleMarcaEdit(): void {
+    this.marcaEditAbierta = !this.marcaEditAbierta;
+    if (this.marcaEditAbierta) { this.filtroMarcaEdit = ''; }
+  }
+  readonly unidadesGramaje: string[] = ['ML', 'L', 'G', 'KG', 'OZ'];
+  unidadGramajeNuevoAbierta = false;
+  unidadGramajeEditAbierta = false;
+
+  elegirUnidadGramajeNuevo(u: string): void {
+    this.formNuevo.unidadGramaje = u;
+    this.unidadGramajeNuevoAbierta = false;
+    this.cdr.detectChanges();
+  }
+
+  elegirUnidadGramajeEdit(u: string): void {
+    this.formEdicion.unidadGramaje = u;
+    this.unidadGramajeEditAbierta = false;
+    this.cdr.detectChanges();
+  }
+
+  get nombreMarcaNuevo(): string {
+    const elegida = this.marcas.find(m => Number(m.id) === Number(this.formNuevo.marcaId));
+    return elegida?.nombre ?? '-- Sin marca --';
+  }
+
+  get nombreMarcaEdit(): string {
+    const elegida = this.marcas.find(m => Number(m.id) === Number(this.formEdicion.marcaId));
+    return elegida?.nombre ?? '-- Sin marca --';
+  }
+
+  elegirMarcaNuevo(id: number | null): void {
+    this.formNuevo.marcaId = id;
+    this.marcaNuevoAbierta = false;
+    this.filtroMarcaNuevo = '';
+    this.cdr.detectChanges();
+  }
+
+  elegirMarcaEdit(id: number | null): void {
+    this.formEdicion.marcaId = id;
+    this.marcaEditAbierta = false;
+    this.filtroMarcaEdit = '';
+    this.cdr.detectChanges();
+  }
+
+  // Alta rápida de marca desde el mismo desplegable, sin salir del formulario.
+  crearMarcaRapida(destino: 'nuevo' | 'edit'): void {
+    const nombre = this.nombreMarcaNuevaInput.trim();
+    if (!nombre || this.guardandoMarcaNueva) return;
+    this.guardandoMarcaNueva = true;
+    this.api.crearMarca({ nombre }).subscribe({
+      next: (marca) => {
+        this.guardandoMarcaNueva = false;
+        this.marcas = [...this.marcas, marca];
+        this.nombreMarcaNuevaInput = '';
+        if (destino === 'nuevo') {
+          this.elegirMarcaNuevo(marca.id);
+        } else {
+          this.elegirMarcaEdit(marca.id);
+        }
+      },
+      error: (err: any) => {
+        this.guardandoMarcaNueva = false;
+        const msg = typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo crear la marca.';
+        this.mostrarError(msg);
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  productoBaseNuevoAbierto = false;
+  productoBaseEditAbierto = false;
+  nombreProductoBaseNuevaInput = '';
+  guardandoProductoBaseNueva = false;
+  filtroProductoBaseNuevo = '';
+  filtroProductoBaseEdit = '';
+
+  get productosBaseFiltradosNuevo(): any[] {
+    const q = this.normalizarTexto(this.filtroProductoBaseNuevo);
+    if (!q) return this.productosBase;
+    return this.productosBase.filter(pb => this.normalizarTexto(pb.nombreBase).includes(q));
+  }
+
+  get productosBaseFiltradosEdit(): any[] {
+    const q = this.normalizarTexto(this.filtroProductoBaseEdit);
+    if (!q) return this.productosBase;
+    return this.productosBase.filter(pb => this.normalizarTexto(pb.nombreBase).includes(q));
+  }
+
+  toggleProductoBaseNuevo(): void {
+    this.productoBaseNuevoAbierto = !this.productoBaseNuevoAbierto;
+    if (this.productoBaseNuevoAbierto) { this.filtroProductoBaseNuevo = ''; }
+  }
+
+  toggleProductoBaseEdit(): void {
+    this.productoBaseEditAbierto = !this.productoBaseEditAbierto;
+    if (this.productoBaseEditAbierto) { this.filtroProductoBaseEdit = ''; }
+  }
+
+  get nombreProductoBaseNuevo(): string {
+    const elegida = this.productosBase.find(pb => Number(pb.id) === Number(this.formNuevo.productoBaseId));
+    return elegida?.nombreBase ?? '-- Sin plantilla --';
+  }
+
+  get nombreProductoBaseEdit(): string {
+    const elegida = this.productosBase.find(pb => Number(pb.id) === Number(this.formEdicion.productoBaseId));
+    return elegida?.nombreBase ?? '-- Sin plantilla --';
+  }
+
+  elegirProductoBaseNuevo(id: number | null): void {
+    this.formNuevo.productoBaseId = id;
+    this.productoBaseNuevoAbierto = false;
+    this.filtroProductoBaseNuevo = '';
+    this.cdr.detectChanges();
+  }
+
+  elegirProductoBaseEdit(id: number | null): void {
+    this.formEdicion.productoBaseId = id;
+    this.productoBaseEditAbierto = false;
+    this.filtroProductoBaseEdit = '';
+    this.cdr.detectChanges();
+  }
+
+  // Alta rápida de plantilla (producto base) desde el mismo desplegable, sin salir del formulario.
+  crearProductoBaseRapida(destino: 'nuevo' | 'edit'): void {
+    const nombreBase = this.nombreProductoBaseNuevaInput.trim();
+    if (!nombreBase || this.guardandoProductoBaseNueva) return;
+    this.guardandoProductoBaseNueva = true;
+    this.api.crearProductoBase({ nombreBase }).subscribe({
+      next: (productoBase) => {
+        this.guardandoProductoBaseNueva = false;
+        this.productosBase = [...this.productosBase, productoBase];
+        this.nombreProductoBaseNuevaInput = '';
+        if (destino === 'nuevo') {
+          this.elegirProductoBaseNuevo(productoBase.id);
+        } else {
+          this.elegirProductoBaseEdit(productoBase.id);
+        }
+      },
+      error: (err: any) => {
+        this.guardandoProductoBaseNueva = false;
+        const msg = typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo crear la plantilla.';
+        this.mostrarError(msg);
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  get nombreCategoriaPadreNuevo(): string {
+    const elegida = this.categoriasPadre.find(c => Number(c.id) === Number(this.formNuevo.categoriaPadreId));
+    return elegida?.nombre ?? '-- Elige categoría --';
+  }
+
+  get nombreSubcategoriaNuevo(): string {
+    if (!this.formNuevo.categoriaPadreId) return 'Primero elige categoría';
+    const elegida = this.subcategoriasModal.find(c => Number(c.id) === Number(this.formNuevo.categoriaId));
+    return elegida?.nombre ?? '-- Elige subcategoría --';
+  }
+
+  elegirCategoriaPadreNuevo(id: number | null): void {
+    this.formNuevo.categoriaPadreId = id;
+    this.categoriaPadreNuevoAbierta = false;
+    this.onCambioCategoriaPadre();
+  }
+
+  elegirSubcategoriaNuevo(id: number | null): void {
+    if (!this.formNuevo.categoriaPadreId) return;
+    this.formNuevo.categoriaId = id;
+    this.subcategoriaNuevoAbierta = false;
+    this.cdr.detectChanges();
+  }
+
+  elegirUnidadNuevo(valor: string): void {
+    this.formNuevo.unidadMedida = valor;
+    this.unidadNuevoAbierta = false;
+    this.cdr.detectChanges();
+  }
+
   // Por páginas: dibujar miles de filas a la vez congela el celular.
   private readonly porPagina = 25;
   pagina = 1;
   private filtroAnterior = '';
   private cacheFiltro: { productos: any[]; filtro: string; lista: any[] } | null = null;
 
-  get totalPaginas(): number {
-    return Math.max(1, Math.ceil(this.productosFiltrados.length / this.porPagina));
+  // Agrupa variantes (mismo producto/plantilla) en una sola tarjeta expandible.
+  gruposExpandidos: Set<number> = new Set<number>();
+  private cacheAgrupados: { fuente: any[]; lista: any[] } | null = null;
+
+  toggleGrupo(idPlantilla: number): void {
+    if (this.gruposExpandidos.has(idPlantilla)) {
+      this.gruposExpandidos.delete(idPlantilla);
+    } else {
+      this.gruposExpandidos.add(idPlantilla);
+    }
+    this.cdr.detectChanges();
   }
 
-  get productosVisibles(): any[] {
-    const lista = this.productosFiltrados;
+  private agrupar(lista: any[]): any[] {
+    const indicePorPlantilla = new Map<number, number>();
+    const resultado: any[] = [];
+
+    for (const p of lista) {
+      const idPlantilla = p.producto?.id ?? null;
+      if (idPlantilla === null) {
+        resultado.push({ tipo: 'simple', key: 'p-' + p.id, producto: p });
+        continue;
+      }
+      if (indicePorPlantilla.has(idPlantilla)) {
+        resultado[indicePorPlantilla.get(idPlantilla)!].variantes.push(p);
+      } else {
+        indicePorPlantilla.set(idPlantilla, resultado.length);
+        resultado.push({ tipo: 'grupo', key: 'g-' + idPlantilla, plantilla: p.producto, variantes: [p] });
+      }
+    }
+
+    // Una plantilla con una sola variante no aporta nada como grupo: se muestra como producto simple.
+    return resultado.map(item => {
+      if (item.tipo === 'grupo' && item.variantes.length === 1) {
+        return { tipo: 'simple', key: 'p-' + item.variantes[0].id, producto: item.variantes[0] };
+      }
+      return item;
+    });
+  }
+
+  get itemsAgrupados(): any[] {
+    const fuente = this.productosFiltrados;
+    if (!this.cacheAgrupados || this.cacheAgrupados.fuente !== fuente) {
+      this.cacheAgrupados = { fuente, lista: this.agrupar(fuente) };
+    }
+    return this.cacheAgrupados.lista;
+  }
+
+  rangoPrecioGrupo(variantes: any[]): string {
+    const precios = (variantes || [])
+      .map(v => Number(v.precioVentaActual ?? 0))
+      .filter(p => p > 0);
+    if (precios.length === 0) return '--';
+    const min = Math.min(...precios);
+    const max = Math.max(...precios);
+    if (min === max) return `S/ ${this.formatearDosDecimales(min)}`;
+    return `S/ ${this.formatearDosDecimales(min)} - ${this.formatearDosDecimales(max)}`;
+  }
+
+  trackByItemAgrupado(_index: number, item: any): any {
+    return item.key;
+  }
+
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.itemsAgrupados.length / this.porPagina));
+  }
+
+  get itemsVisibles(): any[] {
+    const lista = this.itemsAgrupados;
     if (this.pagina > this.totalPaginas) this.pagina = this.totalPaginas;
     const inicio = (this.pagina - 1) * this.porPagina;
     return lista.slice(inicio, inicio + this.porPagina);
@@ -281,7 +603,7 @@ export class Inventario implements OnInit, OnDestroy {
   }
 
   private normalizarTexto(texto: string): string {
-    return (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    return (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’‘´`]/g, '').toLowerCase().trim();
   }
 
   private filtrar(): any[] {
@@ -403,6 +725,10 @@ export class Inventario implements OnInit, OnDestroy {
     this.avisoDatoExterno = '';
     this.escanerNuevoAbierto = true;
     this.cdr.detectChanges();
+  }
+
+  sanitizarCodigoBarrasNuevo(valor: string): void {
+    this.formNuevo.codigoBarras = (valor || '').replace(/\D+/g, '');
   }
 
   alEscanearNuevo(codigo: string): void {
@@ -531,8 +857,11 @@ export class Inventario implements OnInit, OnDestroy {
     const costoPaq = this.parsearMonto(this.formNuevo.costoPaquete);
     const costoNum = this.parsearMonto(this.formNuevo.costoCompraActual);
     const ventaNum = this.parsearMonto(this.precioVentaNuevoTexto);
+    const ventaPaqNum = this.formNuevo.precioVentaPaquete !== null && this.formNuevo.precioVentaPaquete !== undefined && String(this.formNuevo.precioVentaPaquete).trim() !== ''
+      ? this.parsearMonto(this.formNuevo.precioVentaPaquete)
+      : null;
     const stockRaw = this.formNuevo.stockActual;
-    const stockNum = stockRaw === null || stockRaw === undefined || String(stockRaw).trim() === '' ? NaN : Number(stockRaw);
+    const stockNum = stockRaw === null || stockRaw === undefined || String(stockRaw).trim() === '' ? 0 : Number(stockRaw);
     const unidadActual = (this.formNuevo.unidadMedida || '').trim();
     const codigoLimpio = (this.formNuevo.codigoBarras || '').trim();
 
@@ -570,8 +899,12 @@ export class Inventario implements OnInit, OnDestroy {
       );
       return;
     }
-    if (isNaN(stockNum) || !Number.isInteger(stockNum) || stockNum <= 0) {
-      this.mostrarError('El stock inicial es obligatorio y debe ser mayor a 0.');
+    if (unidPaq > 1 && ventaPaqNum !== null && ventaPaqNum <= 0) {
+      this.mostrarError('El precio de venta por paquete debe ser mayor a S/ 0.00.');
+      return;
+    }
+    if (isNaN(stockNum) || !Number.isInteger(stockNum) || stockNum < 0) {
+      this.mostrarError('El stock inicial debe ser un número entero mayor o igual a 0.');
       return;
     }
     if (codigoLimpio) {
@@ -590,9 +923,14 @@ export class Inventario implements OnInit, OnDestroy {
     const payload: any = {
       nombre: nombreLimpio,
       categoria: { id: Number(subActual) },
+      marca: this.formNuevo.marcaId ? { id: Number(this.formNuevo.marcaId) } : null,
+      producto: this.formNuevo.productoBaseId ? { id: Number(this.formNuevo.productoBaseId) } : null,
+      cantidadGramaje: this.formNuevo.cantidadGramaje !== null && this.formNuevo.cantidadGramaje !== undefined && String(this.formNuevo.cantidadGramaje).trim() !== '' ? Number(this.formNuevo.cantidadGramaje) : null,
+      unidadGramaje: this.formNuevo.unidadGramaje || null,
       unidadMedida: unidadActual,
       unidadesPaquete: unidPaq,
       costoPaquete: costoPaq,
+      precioVentaPaquete: unidPaq > 1 ? ventaPaqNum : null,
       costoCompraActual: costoNum,
       precioVentaActual: ventaNum,
       stockActual: stockNum,
@@ -607,11 +945,12 @@ export class Inventario implements OnInit, OnDestroy {
     this.api.crearProducto(payload).subscribe({
       next: () => {
         this.guardandoNuevo = false;
+        this.ultimaRecargaManual = Date.now();
         this.cargarDatos(true);
         this.mostrarExito(`"${nombreLimpio}" agregado`);
 
         if (seguirAgregando) {
-          this.formNuevo = this.estadoInicialNuevo(padreActual, subActual, unidadActual);
+          this.formNuevo = this.estadoInicialNuevo(padreActual, subActual, unidadActual, this.formNuevo.marcaId, this.formNuevo.productoBaseId);
           this.precioVentaNuevoTexto = '';
           this.mostrarPaqueteNuevo = true;
           this.cdr.detectChanges();
@@ -645,8 +984,13 @@ export class Inventario implements OnInit, OnDestroy {
 
     this.formEdicion = {
       nombre: producto.nombre ?? '',
+      marcaId: producto.marca?.id ?? null,
+      productoBaseId: producto.producto?.id ?? null,
+      cantidadGramaje: producto.cantidadGramaje ?? null,
+      unidadGramaje: producto.unidadGramaje ?? null,
       unidadesPaquete: Number(producto.unidadesPaquete ?? 1),
       costoPaquete: this.parsearMonto(producto.costoPaquete),
+      precioVentaPaquete: producto.precioVentaPaquete !== null && producto.precioVentaPaquete !== undefined ? this.parsearMonto(producto.precioVentaPaquete) : null,
       costoCompraActual: costoU,
       precioVentaActual: precioV,
       stockActual: Number(producto.stockActual ?? 0),
@@ -685,6 +1029,11 @@ export class Inventario implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
+  sanitizarCodigoBarrasEdit(valor: string): void {
+    this.formEdicion.codigoBarras = (valor || '').replace(/\D+/g, '');
+    this.avisoCodigoEdit = '';
+  }
+
   cerrarModalEditar(): void {
     this.productoEditando = null;
     this.guardandoEdicion = false;
@@ -703,6 +1052,9 @@ export class Inventario implements OnInit, OnDestroy {
     const costoPaq = this.parsearMonto(this.formEdicion.costoPaquete);
     const costoNum = this.parsearMonto(this.formEdicion.costoCompraActual);
     const precioNum = this.parsearMonto(this.precioVentaEditTexto);
+    const precioPaqNum = this.formEdicion.precioVentaPaquete !== null && this.formEdicion.precioVentaPaquete !== undefined && String(this.formEdicion.precioVentaPaquete).trim() !== ''
+      ? this.parsearMonto(this.formEdicion.precioVentaPaquete)
+      : null;
     const stockRaw = this.formEdicion.stockActual;
     const stockNum = stockRaw === null || stockRaw === undefined || String(stockRaw).trim() === '' ? NaN : Number(stockRaw);
 
@@ -728,6 +1080,10 @@ export class Inventario implements OnInit, OnDestroy {
       );
       return;
     }
+    if (unidPaq > 1 && precioPaqNum !== null && precioPaqNum <= 0) {
+      this.mostrarError('El precio de venta por paquete debe ser mayor a S/ 0.00.');
+      return;
+    }
     if (isNaN(stockNum) || !Number.isInteger(stockNum) || stockNum < 0) {
       this.mostrarError('Ingresa un stock válido (0 o mayor).');
       return;
@@ -747,13 +1103,18 @@ export class Inventario implements OnInit, OnDestroy {
     const payload = {
       ...this.productoEditando,
       nombre: nombreLimpio,
+      marca: this.formEdicion.marcaId ? { id: Number(this.formEdicion.marcaId) } : null,
+      producto: this.formEdicion.productoBaseId ? { id: Number(this.formEdicion.productoBaseId) } : null,
+      cantidadGramaje: this.formEdicion.cantidadGramaje !== null && this.formEdicion.cantidadGramaje !== undefined && String(this.formEdicion.cantidadGramaje).trim() !== '' ? Number(this.formEdicion.cantidadGramaje) : null,
+      unidadGramaje: this.formEdicion.unidadGramaje || null,
       unidadesPaquete: unidPaq,
       costoPaquete: costoPaq,
+      precioVentaPaquete: unidPaq > 1 ? precioPaqNum : null,
       costoCompraActual: costoNum,
       precioVentaActual: precioNum,
       stockActual: stockNum,
       categoria: this.productoEditando.categoria,
-      codigoBarras: codigoEditLimpio || this.productoEditando.codigoBarras || null
+      codigoBarras: codigoEditLimpio || null
     };
 
     this.api.actualizarPrecioStockProducto(this.productoEditando.id, payload).subscribe({
@@ -761,6 +1122,7 @@ export class Inventario implements OnInit, OnDestroy {
         this.guardandoEdicion = false;
         this.productoEditando = null;
         this.mostrarPaqueteEdit = false;
+        this.ultimaRecargaManual = Date.now();
         this.cargarDatos(true);
         this.mostrarExito('Producto actualizado');
       },
@@ -789,6 +1151,7 @@ export class Inventario implements OnInit, OnDestroy {
         this.eliminando = false;
         this.productoAEliminar = null;
         this.productoEditando = null;
+        this.ultimaRecargaManual = Date.now();
         this.cargarDatos(true);
         this.mostrarExito('Producto eliminado');
       },
