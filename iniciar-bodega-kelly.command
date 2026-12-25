@@ -4,7 +4,7 @@ brew services start nginx
 
 echo ""
 echo "Iniciando backend de Bodega Kelly..."
-cd "/ruta/a/tu/proyecto/Bodega_Kelly_2.0/sistema-local"
+cd "$(dirname "$0")/sistema-local"
 ./mvnw spring-boot:run
 
 echo ""
