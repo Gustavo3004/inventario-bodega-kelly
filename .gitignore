@@ -18,3 +18,5 @@ respaldo_ui/
 bodega-kelly-web/public/boletas_venta/
 # QR de cobro real: se queda en la PC y se copia a mano al servidor
 bodega-kelly-web/public/pagos/
+Data_Base.sql
+_tmp_dump/
