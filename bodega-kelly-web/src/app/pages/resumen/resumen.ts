@@ -32,10 +32,10 @@ export class Resumen implements OnInit, OnDestroy {
   comprasDelMes = computed(() => {
     const hoy = new Date();
     const mes = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`;
-    const delMes = this.compras()?.filter(c => String(c.fechaCompra ?? '').startsWith(mes)) ?? [];
+    const delMes = this.compras()?.filter(c => String(c.fecha ?? '').startsWith(mes)) ?? [];
     return {
       cantidad: delMes.length,
-      total: delMes.reduce((suma, c) => suma + Number(c.totalCompra ?? 0), 0)
+      total: delMes.reduce((suma, c) => suma + Number(c.total ?? 0), 0)
     };
   });
 

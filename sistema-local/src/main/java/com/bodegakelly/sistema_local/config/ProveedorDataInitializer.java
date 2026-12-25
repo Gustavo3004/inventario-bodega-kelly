@@ -18,9 +18,9 @@ public class ProveedorDataInitializer implements CommandLineRunner {
                 "RUC 20555774045 - Distribuidor Alicorp: limpieza (Sapolio, Opal, Marsella), aceite Primor, detergente Bolivar, pastas Nicolini, pilas Duracell");
         sembrar("Distribuidora Disim S.R.L.", "2119460",
                 "RUC 20101755771 - Helados D'Onofrio/Lamborghini, Sublime");
-        sembrar("Goloplus S.A.C.", "960382414",
+        sembrar("Goloplus S.A.C.", null,
                 "RUC 20481981043 - Bebidas en polvo Zuko, galletas Ducales");
-        sembrar("Javicho Hnos S.A.C.", "967199896",
+        sembrar("Javicho Hnos S.A.C.", null,
                 "RUC 20608829980 - Bebidas AJE: Kolita, Pulp, agua Cielo");
     }
 

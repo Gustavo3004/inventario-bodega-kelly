@@ -20,3 +20,9 @@ bodega-kelly-web/public/boletas_venta/
 bodega-kelly-web/public/pagos/
 Data_Base.sql
 _tmp_dump/
+
+# Cualquier otro dump/backup de base de datos real, sea cual sea su nombre.
+# Las excepciones de abajo son los unicos .sql que SI deben subirse (sin datos reales).
+*.sql
+!Data_Base.ejemplo.sql
+!Data_Inicial.sql

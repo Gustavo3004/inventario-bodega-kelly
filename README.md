@@ -53,7 +53,7 @@ Desarrollada a medida para la bodega de mi mamá (Kelly), pensada para usarse de
 ## Estructura del proyecto (referencia)
 
 ```text
-├── Data_Base.sql                # Script SQL: crea bodegakelly_db, categorías y catálogo inicial
+├── Data_Base.ejemplo.sql        # Script SQL: crea bodegakelly_db, categorías y catálogo inicial
 ├── Iniciar_Bodega_Kelly.command # Atajo para macOS: levanta MySQL, backend y frontend juntos
 ├── deploy/
 │   └── nginx.conf.example       # Config de referencia para servir el frontend en producción
@@ -79,7 +79,7 @@ Desarrollada a medida para la bodega de mi mamá (Kelly), pensada para usarse de
 Con MySQL corriendo, ejecuta el script de la raíz del proyecto:
 
 ```bash
-mysql -u <tu_usuario_mysql> -p < Data_Base.sql
+mysql -u <tu_usuario_mysql> -p < Data_Base.ejemplo.sql
 ```
 
 Esto crea la base `bodegakelly_db` con las categorías y el catálogo inicial de productos. Los usuarios (superadmin y un admin) **no** se crean por SQL: se crean solos la primera vez que arranca el backend, según lo que configures en el siguiente paso.

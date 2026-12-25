@@ -197,7 +197,13 @@ export class BodegaApiService {
   }
 
   registrarVenta(payload: any): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/ventas`, payload);
+    return this.http.post<any>(`${this.baseUrl}/ventas`, payload).pipe(
+      tap(() => {
+        // La venta baja el stock y, si es fiada, sube la deuda del cliente.
+        this.invalidarCacheProductos();
+        this.invalidarCacheFiados();
+      })
+    );
   }
 
   listarVentasHoy(): Observable<any[]> {

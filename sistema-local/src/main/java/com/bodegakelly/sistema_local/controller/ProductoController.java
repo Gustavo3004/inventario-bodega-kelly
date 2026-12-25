@@ -128,6 +128,12 @@ public class ProductoController {
             if (detalles.getUnidadMedida() != null) {
                 producto.setUnidadMedida(detalles.getUnidadMedida());
             }
+            if (detalles.getUnidadesPaquete() != null) {
+                producto.setUnidadesPaquete(detalles.getUnidadesPaquete());
+            }
+            if (detalles.getCostoPaquete() != null) {
+                producto.setCostoPaquete(detalles.getCostoPaquete());
+            }
             // Precio de venta por paquete: opcional y se puede dejar vacío (igual que
             // código de barras/marca) para dejar de vender el paquete completo.
             producto.setPrecioVentaPaquete(detalles.getPrecioVentaPaquete());

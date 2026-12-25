@@ -597,7 +597,7 @@
 .prod-controles-qty { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .btn-qty-menos, .btn-qty-mas-verde { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 42px; border: 2px solid var(--negro); border-radius: 12px; background: #fff; color: var(--negro); font-weight: 800; touch-action: manipulation; }
 .btn-qty-mas-verde { background: var(--verde-plus); color: #fff; }
-.btn-qty-mas-verde.prod-agregar { width: 100%; }
+.btn-qty-mas-verde.prod-agregar { display: block; width: 100%; height: auto; min-height: 42px; padding: 4px 8px; line-height: 1.25; }
 .btn-qty-mas-verde:disabled { opacity: 0.4; }
 .prod-qty-num { flex: 1; font-size: 1.15rem; font-weight: 900; text-align: center; }
 

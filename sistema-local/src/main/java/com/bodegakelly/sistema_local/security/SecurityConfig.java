@@ -135,6 +135,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/compras-mayoristas/**", "/api/proveedores/**")
                                 .hasAnyRole("SUPERADMIN", "ADMIN")
 
+                        .requestMatchers(HttpMethod.GET, "/api/sucursales/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN", "VISOR")
+                        .requestMatchers("/api/sucursales/**")
+                                .hasAnyRole("SUPERADMIN", "ADMIN")
+
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider)

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Demo de Bodega Kelly</title>
+  <base href="./">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Demo de Bodega Kelly con datos de ejemplo.">
+  <meta name="theme-color" content="#111827">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <style>
+    html, body { margin: 0; background: #fff; }
+    #demo-aviso { position: fixed; inset: auto 0 0; z-index: 900; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: #fff4d6; color: #3a2a00; font: 14px/1.4 system-ui, sans-serif; text-align: center; }
+    body:has(#demo-aviso:not([hidden])) { padding-bottom: 36px; }
+    #demo-aviso a { color: inherit; font-weight: 700; }
+    .enmarcada { scrollbar-width: none; }
+    #bk-carga header { padding: 16px 18px; border-bottom: 3px solid #000; background: #0f1424; color: #fff; font: 800 1.15rem system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="demo-aviso" hidden>Datos de ejemplo. <a href="/proyectos">Volver al portafolio</a></div>
+  <app-root>
+    <div id="bk-carga" role="status" aria-label="Cargando Bodega Kelly"><header>Bodega Kelly</header></div>
+  </app-root>
+</body>
+</html>

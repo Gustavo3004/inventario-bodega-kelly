@@ -103,7 +103,7 @@ export class Vender implements OnInit, OnDestroy {
           !this.qrAmpliado &&
           !this.mostrarFormNuevoClienteFiado
         ) {
-          this.cargarDatos();
+          this.cargarDatos(true);
         }
       });
   }
@@ -438,8 +438,8 @@ export class Vender implements OnInit, OnDestroy {
     this.cdr.detectChanges();
   }
 
-  cargarDatos(): void {
-    this.api.listarProductosActivos().subscribe(data => {
+  cargarDatos(forzarRed = false): void {
+    this.api.listarProductosActivos(forzarRed).subscribe(data => {
       this.productos = data || [];
       this.sincronizarItemsConCatalogo();
       this.cdr.detectChanges();
@@ -448,7 +448,7 @@ export class Vender implements OnInit, OnDestroy {
       this.categorias = data || [];
       this.cdr.detectChanges();
     });
-    this.api.listarClientesFiado().subscribe(data => {
+    this.api.listarClientesFiado(forzarRed).subscribe(data => {
       this.clientes = data || [];
       this.cdr.detectChanges();
     });

@@ -52,6 +52,34 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "demo": {
+              "browser": "src/main.demo.ts",
+              "index": {
+                "input": "src/demo.html",
+                "output": "index.html"
+              },
+              "baseHref": "./",
+              "outputPath": "dist/demo",
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": false
+              },
+              "assets": [
+                {
+                  "glob": "favicon.svg",
+                  "input": "public"
+                },
+                {
+                  "glob": "catalogo.json",
+                  "input": "src/app/demo"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
