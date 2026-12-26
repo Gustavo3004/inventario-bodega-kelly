@@ -589,6 +589,33 @@
   align-items: end;
 }
 
+.cm-modo-toggle {
+  display: inline-flex;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+.cm-modo-toggle button {
+  padding: 3px 10px;
+  border: 2px solid #d1d5db;
+  border-radius: 999px;
+  background: #fff;
+  color: #6b7280;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.cm-modo-toggle button.activo {
+  border-color: #111827;
+  background: #111827;
+  color: #fff;
+}
+.cm-paquete-combo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cm-paquete-combo input { width: 100%; min-width: 0; }
+.cm-paquete-combo span { color: #6b7280; font-weight: 700; }
+
 .cm-mini-label {
   margin: 0 0 2px !important;
   font-size: 0.72rem !important;

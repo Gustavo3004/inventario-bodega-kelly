@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.stream.Collectors;
 
@@ -29,6 +30,12 @@ public class GlobalExceptionHandler {
                 .filter(m -> m != null && !m.isBlank())
                 .collect(Collectors.joining(". "));
         return ResponseEntity.badRequest().body(mensaje.isBlank() ? "Datos inválidos." : mensaje);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<String> manejarArchivoDemasiadoGrande(MaxUploadSizeExceededException e) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body("El archivo es demasiado grande (máximo 10 MB). Usa una foto más comprimida o recorta la boleta.");
     }
 
     @ExceptionHandler(AsyncRequestNotUsableException.class)

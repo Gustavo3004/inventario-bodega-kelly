@@ -32,6 +32,14 @@ export interface ItemBorradorMayorista extends ItemCompraMayorista {
   uid: number;
   textoBoleta?: string;
   boleta?: number; // índice de la foto de donde salió
+  // Modo de carga: por unidad suelta (como antes) o por paquete/caja, donde el
+  // usuario pone cuantos paquetes y cuantas unidades trae cada uno, y
+  // "unidades" (lo que de verdad se manda al backend y suma stock) se calcula
+  // solo. La IA puede sugerir estos dos valores como referencia al leer la
+  // boleta, pero el usuario los puede editar libremente.
+  modoPaquete?: boolean;
+  paquetes?: number;
+  unidadesPorPaquete?: number;
 }
 
 export interface RegistroCompraMayorista {
@@ -654,8 +662,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.eliminandoRegistro.set(false);
-          this.confirmacionEliminar.set(null);
-          this.errorListaProvMsg.set(err?.error?.message || 'No se pudo eliminar el proveedor.');
+          // No se cierra el modal: si se cierra sin mostrar nada, parece que la
+          // accion "se corto" sin avisar por que no se pudo eliminar.
+          this.errorMsg.set(typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo eliminar el proveedor.');
         }
       });
       return;
@@ -671,8 +680,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.eliminandoRegistro.set(false);
-        this.confirmacionEliminar.set(null);
-        this.errorMsg.set(err?.error?.message || 'No se pudo eliminar el registro.');
+        // No se cierra el modal: si se cierra sin mostrar nada, parece que la
+        // accion "se corto" sin avisar por que no se pudo eliminar.
+        this.errorMsg.set(typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo eliminar el registro.');
       }
     });
   }
@@ -743,7 +753,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.guardandoProveedor.set(false);
-        this.errorProveedorMsg.set(err?.error?.message || 'No se pudo guardar el proveedor.');
+        this.errorProveedorMsg.set(typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo guardar el proveedor.');
       }
     });
   }
@@ -828,6 +838,48 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     );
   }
 
+  // Cambia entre cargar la cantidad como unidades sueltas o como paquetes
+  // (paquetes x unidades-por-paquete). Lo que se guarda y manda al backend
+  // siempre es "unidades" (el total); esto solo cambia como se le pide al
+  // usuario que lo escriba.
+  cambiarModoCantidad(uid: number, modoPaquete: boolean): void {
+    this.itemsBorrador.update(lista => lista.map(fila => {
+      if (fila.uid !== uid) return fila;
+      if (!modoPaquete) return { ...fila, modoPaquete: false };
+      const paquetes = fila.paquetes && fila.paquetes > 0 ? fila.paquetes : 1;
+      const unidadesPorPaquete = fila.unidadesPorPaquete && fila.unidadesPorPaquete > 0
+        ? fila.unidadesPorPaquete
+        : Math.max(1, Math.round(fila.unidades) || 1);
+      return {
+        ...fila,
+        modoPaquete: true,
+        paquetes,
+        unidadesPorPaquete,
+        unidades: Math.round(paquetes * unidadesPorPaquete)
+      };
+    }));
+  }
+
+  onCambiarPaquetes(uid: number, valor: any): void {
+    const num = this.extraerNumero(valor);
+    this.itemsBorrador.update(lista => lista.map(fila => {
+      if (fila.uid !== uid) return fila;
+      const paquetes = num >= 0 ? num : 0;
+      const unidadesPorPaquete = fila.unidadesPorPaquete || 0;
+      return { ...fila, paquetes, unidades: Math.round(paquetes * unidadesPorPaquete) };
+    }));
+  }
+
+  onCambiarUnidadesPorPaquete(uid: number, valor: any): void {
+    const num = this.extraerNumero(valor);
+    this.itemsBorrador.update(lista => lista.map(fila => {
+      if (fila.uid !== uid) return fila;
+      const unidadesPorPaquete = num >= 0 ? num : 0;
+      const paquetes = fila.paquetes || 0;
+      return { ...fila, unidadesPorPaquete, unidades: Math.round(paquetes * unidadesPorPaquete) };
+    }));
+  }
+
   onCambiarCosto(uid: number, valor: any): void {
     const num = this.extraerNumero(valor);
     const costoValido = num >= 0 ? Number(num.toFixed(2)) : 0;
@@ -848,18 +900,37 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   seleccionarProductoBD(uid: number, prod: ProductoReferenciaBD): void {
     const unidadesFinal = prod.unidades > 0 ? Math.round(prod.unidades) : 1;
     const costoFinal = prod.costoPaquete >= 0 ? Number(prod.costoPaquete.toFixed(2)) : 0;
+    const paqueteRef = prod.unidades > 1 ? Math.round(prod.unidades) : 0;
 
-    const nuevaLista = this.itemsBorrador().map(fila =>
-      fila.uid === uid
-        ? {
+    const nuevaLista = this.itemsBorrador().map(fila => {
+      if (fila.uid !== uid) return fila;
+      // Si viene de una boleta leida por IA y la IA puso "1 unidad" (no sabia
+      // el tamaño del paquete), pero este producto ya tiene registrado en el
+      // inventario que viene en paquetes de mas de 1 unidad, se usa esa
+      // referencia en vez de la de la IA: es un dato mas confiable.
+      if (fila.textoBoleta) {
+        if (paqueteRef > 1 && Math.round(fila.unidades) <= 1 && !fila.modoPaquete) {
+          const paquetes = fila.paquetes && fila.paquetes > 0 ? fila.paquetes : 1;
+          return {
             ...fila,
             productoId: prod.id ?? null,
             producto: prod.nombre,
-            unidades: fila.textoBoleta ? fila.unidades : unidadesFinal,
-            costoPaquete: fila.textoBoleta ? fila.costoPaquete : costoFinal
-          }
-        : fila
-    );
+            modoPaquete: true,
+            paquetes,
+            unidadesPorPaquete: paqueteRef,
+            unidades: Math.round(paquetes * paqueteRef)
+          };
+        }
+        return { ...fila, productoId: prod.id ?? null, producto: prod.nombre };
+      }
+      return {
+        ...fila,
+        productoId: prod.id ?? null,
+        producto: prod.nombre,
+        unidades: unidadesFinal,
+        costoPaquete: costoFinal
+      };
+    });
 
     this.itemsBorrador.set(nuevaLista);
     if (!this.totalEditadoManualmente()) this.totalCompra.set(this.sumarFilas(nuevaLista));
@@ -893,6 +964,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   abrirModal(): void {
     if (this.bloquearSiVisor()) return;
     this.duplicadoConfirmado = '';
+    this.costosForzados = false;
     const siguienteNum = this.obtenerSiguienteNumeroBoleta();
     const provs = this.proveedores();
     if (provs.length > 0) {
@@ -958,8 +1030,25 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     this.errorMsg.set(elegidos.length > libres ? 'Máximo 10 boletas por compra: se omitieron algunas.' : '');
 
     const fotos: Blob[] = [];
+    let noConvertibles = 0;
     for (const archivo of elegidos.slice(0, Math.max(0, libres))) {
-      fotos.push(archivo.type === 'application/pdf' ? archivo : await this.reducirImagen(archivo));
+      if (archivo.type === 'application/pdf') {
+        fotos.push(archivo);
+        continue;
+      }
+      try {
+        fotos.push(await this.reducirImagen(archivo));
+      } catch {
+        // HEIC que la libreria no supo convertir (pasa con algunas fotos de
+        // iPhones recientes): se omite esta en vez de romper el resto del lote.
+        noConvertibles++;
+      }
+    }
+    if (noConvertibles) {
+      this.errorMsg.set(
+        (noConvertibles > 1 ? `No se pudieron leer ${noConvertibles} fotos` : 'No se pudo leer 1 foto') +
+        ' (formato HEIC no compatible). En tu iPhone: Ajustes > Camara > Formatos > "Mas compatible", o convierte la foto a JPG antes de subirla.'
+      );
     }
     this.archivos.update(a => [...a, ...fotos]);
     this.totalesBoleta.update(x => [...x, ...fotos.map(() => 0)]);
@@ -1023,24 +1112,56 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       if (this.mostrarModal() && this.archivos()[indice] === foto) this.aplicarLectura(lectura, indice);
       return true;
     } catch (err: any) {
-      this.errorMsg.set(err?.error?.message || 'No se pudo leer la boleta. Intenta con otra foto.');
+      this.errorMsg.set(typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : err?.error?.message || 'No se pudo leer la boleta. Intenta con otra foto.');
       return false;
     }
   }
 
   // Las fotos del celular pesan varios MB: se reducen antes de enviarlas.
+  // Los iPhone guardan las fotos en formato HEIC por defecto, que la mayoria
+  // de navegadores (y createImageBitmap) no saben decodificar: sin esto el
+  // archivo HEIC pasaba intacto y el backend lo rechazaba ("Adjunta una
+  // imagen JPG, PNG, WEBP o un PDF."), o createImageBitmap fallaba abajo.
+  private esHeic(archivo: File): boolean {
+    const nombre = archivo.name.toLowerCase();
+    return archivo.type === 'image/heic' || archivo.type === 'image/heif'
+      || nombre.endsWith('.heic') || nombre.endsWith('.heif');
+  }
+
   private async reducirImagen(archivo: File): Promise<Blob> {
+    let origen: Blob = archivo;
+
+    if (this.esHeic(archivo)) {
+      try {
+        const modulo: any = await import('heic2any');
+        const heic2any = modulo.default ?? modulo;
+        const convertido = await heic2any({ blob: archivo, toType: 'image/jpeg', quality: 0.8 });
+        origen = Array.isArray(convertido) ? convertido[0] : convertido;
+      } catch {
+        // Si la conversion HEIC falla (pasa con ciertas variantes de HEIC de
+        // iPhones recientes que la libreria no soporta), seguimos con el
+        // archivo original: el intento de abajo (createImageBitmap) tambien
+        // va a fallar, y ahi se lanza el error que avisa al usuario.
+      }
+    }
+
     try {
-      const imagen = await createImageBitmap(archivo);
+      const imagen = await createImageBitmap(origen);
       const escala = Math.min(1, 1600 / Math.max(imagen.width, imagen.height));
       const lienzo = document.createElement('canvas');
       lienzo.width = Math.round(imagen.width * escala);
       lienzo.height = Math.round(imagen.height * escala);
       lienzo.getContext('2d')!.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
       const blob = await new Promise<Blob | null>(ok => lienzo.toBlob(ok, 'image/jpeg', 0.8));
-      return blob ?? archivo;
+      return blob ?? origen;
     } catch {
-      return archivo;
+      if (this.esHeic(archivo)) {
+        // Si sigue siendo HEIC (la conversion de arriba tambien fallo o ni se
+        // intento), no lo mandamos tal cual: el backend solo acepta JPG/PNG/
+        // WEBP/PDF y el error ahi es confuso. Mejor avisar aqui mismo.
+        throw new Error('HEIC no soportado');
+      }
+      return origen;
     }
   }
 
@@ -1060,7 +1181,13 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
         unidades: Math.round(presentaciones * porPresentacion),
         costoPaquete: Number(importe.toFixed(2)),
         textoBoleta: texto,
-        boleta: indice
+        boleta: indice,
+        // Si la IA detecto mas de 1 unidad por presentacion (ej. "1/2 caja de
+        // 6"), se precarga en modo paquete como referencia; el usuario lo
+        // puede corregir si la IA se equivoco.
+        modoPaquete: porPresentacion > 1,
+        paquetes: presentaciones,
+        unidadesPorPaquete: porPresentacion
       };
     });
 
@@ -1309,6 +1436,9 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
     return !this.itemsBorrador().some(i => i.producto.trim());
   }
   private duplicadoConfirmado = '';
+  // true cuando el usuario ya vio el aviso de costo-por-unidad-sospechoso
+  // y confirmo que quiere guardar igual (toco Guardar una segunda vez).
+  private costosForzados = false;
 
   async guardarCompra(): Promise<void> {
     if (this.guardandoCompra()) return;
@@ -1328,6 +1458,19 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       return;
     }
 
+    // Costo por unidad mayor al precio de venta: se avisa y se pide un
+    // segundo toque en Guardar para confirmar (en vez de bloquear seco).
+    const sospechosos = this.itemsBorrador().filter(i => this.costoSospechoso(i));
+    if (sospechosos.length && !this.costosForzados) {
+      this.costosForzados = true;
+      const nombres = sospechosos.map(i => i.producto).join(', ');
+      this.errorMsg.set(
+        `Ojo: el costo por unidad de ${nombres} sale más caro que el precio de venta ` +
+        '(puede ser que sea 1 caja/paquete y no 1 unidad suelta). Si está bien así, toca Guardar de nuevo.'
+      );
+      return;
+    }
+
     const numeroBoleta = this.obtenerSiguienteNumeroBoleta();
     const notaFinal = `Boleta N.${numeroBoleta}`;
     const provSeleccionado = this.proveedores().find(p => p.id === this.proveedorId());
@@ -1339,7 +1482,8 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       fecha: `${this.fechaCompra() || this.obtenerFechaLocalHoy()}T${this.horaCompra() || this.obtenerHoraLocalAhora()}:00`,
       nota: notaFinal,
       total: Number(totalFinal.toFixed(2)),
-      items: itemsValidos
+      items: itemsValidos,
+      forzarCostos: this.costosForzados
     };
 
     // Mismo proveedor, fecha y total ya registrados: pedir un segundo toque.
@@ -1384,7 +1528,7 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.guardandoCompra.set(false);
-        this.errorMsg.set(err?.error?.message || 'No se pudo guardar la compra en MySQL.');
+        this.errorMsg.set(typeof err?.error === 'string' ? err.error : err?.error?.message || 'No se pudo guardar la compra. Intenta de nuevo.');
       }
     });
   }

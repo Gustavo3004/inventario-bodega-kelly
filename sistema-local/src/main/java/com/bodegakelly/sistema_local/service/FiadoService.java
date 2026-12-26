@@ -249,6 +249,17 @@ public class FiadoService {
             throw new IllegalStateException("Solo se pueden eliminar movimientos del día de hoy.");
         }
 
+        // Si el movimiento vino de una venta (ej. se cobro "Fiado" desde Vender),
+        // borrarlo aqui solo quitaria la deuda sin anular la venta ni devolver el
+        // stock, dejando todo descuadrado. En ese caso hay que anular la venta
+        // (eso si revierte stock y saldo correctamente) y no este movimiento suelto.
+        if (mov.getVenta() != null) {
+            throw new IllegalArgumentException(
+                    "Este movimiento viene de una venta. Anula la venta (no el movimiento) " +
+                            "para que se revierta bien el stock y el saldo."
+            );
+        }
+
         ClienteFiado cliente = mov.getCliente() != null
                 ? clienteFiadoRepo.bloquearPorId(mov.getCliente().getId()).orElse(null)
                 : null;

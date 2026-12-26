@@ -223,7 +223,7 @@ export class Usuarios implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.guardandoClave.set(false);
-        const msg = err?.error?.message || 'No se pudo actualizar la contraseña.';
+        const msg = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : err?.error?.message || 'No se pudo actualizar la contraseña.';
         this.aviso.mostrar(msg, 'Error al actualizar contraseña');
         this.cdr.detectChanges();
       }
@@ -291,7 +291,7 @@ export class Usuarios implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.guardando.set(false);
-        const msg = err?.error?.message || 'No se pudo crear el usuario.';
+        const msg = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : err?.error?.message || 'No se pudo crear el usuario.';
         this.aviso.mostrar(msg, 'Error al crear usuario');
         this.cdr.detectChanges();
       }
@@ -338,7 +338,7 @@ export class Usuarios implements OnInit, OnDestroy {
         this.cargarUsuarios();
       },
       error: (err) => {
-        const msg = err?.error?.message || 'No se pudo actualizar el rol.';
+        const msg = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : err?.error?.message || 'No se pudo actualizar el rol.';
         this.aviso.mostrar(msg, 'Error al cambiar rol');
         this.cargarUsuarios();
       }
@@ -396,7 +396,7 @@ export class Usuarios implements OnInit, OnDestroy {
       error: (err) => {
         this.cambiandoEstado.set(false);
         this.usuarioEstado.set(null);
-        const msg = err?.error?.message || 'No se pudo cambiar el estado.';
+        const msg = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : err?.error?.message || 'No se pudo cambiar el estado.';
         this.aviso.mostrar(msg, 'Error al cambiar estado');
         this.cdr.detectChanges();
       }
@@ -449,7 +449,7 @@ export class Usuarios implements OnInit, OnDestroy {
       error: (err) => {
         this.eliminando.set(false);
         this.usuarioAEliminar.set(null);
-        const msg = err?.error?.message || 'No se pudo eliminar el usuario.';
+        const msg = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : err?.error?.message || 'No se pudo eliminar el usuario.';
         this.aviso.mostrar(msg, 'Error al eliminar');
         this.cdr.detectChanges();
       }

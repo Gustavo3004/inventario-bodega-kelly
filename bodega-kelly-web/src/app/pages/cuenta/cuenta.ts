@@ -69,7 +69,7 @@ export class Cuenta {
         },
         error: (err) => {
           this.cambiandoClave = false;
-          this.errorClave = err.error?.message || 'No se pudo cambiar la contraseña.';
+          this.errorClave = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : err.error?.message || 'No se pudo cambiar la contraseña.';
           this.cdr.detectChanges();
         }
       });

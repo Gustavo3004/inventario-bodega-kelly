@@ -60,18 +60,15 @@ export class Login {
           this.router.navigateByUrl(this.resolverDestino());
         },
         error: (err) => {
+          const texto = typeof err?.error === 'string' && err.error.trim() ? err.error.trim() : null;
           if (err.status === 403) {
-            this.errorMsg.set(
-              err.error?.message || 'El usuario no se encuentra activo.'
-            );
+            this.errorMsg.set(texto || err.error?.message || 'El usuario no se encuentra activo.');
           } else if (err.status === 401) {
-            this.errorMsg.set(
-              err.error?.message || 'Usuario o contraseña incorrectos.'
-            );
+            this.errorMsg.set(texto || err.error?.message || 'Usuario o contraseña incorrectos.');
           } else if (err.status === 0) {
             this.errorMsg.set('No se pudo conectar con el servidor (puerto 8080).');
           } else {
-            this.errorMsg.set(err.error?.message || 'No se pudo iniciar sesión.');
+            this.errorMsg.set(texto || err.error?.message || 'No se pudo iniciar sesión.');
           }
         }
       });

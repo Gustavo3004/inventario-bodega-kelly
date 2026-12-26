@@ -11,5 +11,9 @@ public record CompraMayoristaRequest(
         String nota,
         BigDecimal total,
         List<DetalleCompraItemRequest> items,
-        String archivoBoleta
+        String archivoBoleta,
+        // true cuando el usuario ya vio el aviso de "costo por unidad mayor al
+        // precio de venta" y confirmo que quiere guardar igual (ej. no lleva
+        // conteo real de unidades por producto todavia).
+        Boolean forzarCostos
 ) {}

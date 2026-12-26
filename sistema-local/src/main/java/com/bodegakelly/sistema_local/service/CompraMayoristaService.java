@@ -104,9 +104,12 @@ public class CompraMayoristaService {
                     // Si el costo por unidad superara el precio de venta, casi siempre es
                     // porque se registraron mal las unidades (ej. se puso "1" pensando en
                     // una unidad suelta, pero el costo cargado es el de la caja completa).
-                    // Se bloquea para no guardar un costo/precio corrupto en el producto.
+                    // Se avisa, pero no se bloquea si el usuario ya confirmo que quiere
+                    // guardarlo igual (forzarCostos=true): hay bodegas que todavia no
+                    // llevan un conteo real de unidades por producto.
                     BigDecimal precioVenta = producto.getPrecioVentaActual();
-                    if (precioVenta != null && precioVenta.compareTo(BigDecimal.ZERO) > 0
+                    boolean forzado = Boolean.TRUE.equals(req.forzarCostos());
+                    if (!forzado && precioVenta != null && precioVenta.compareTo(BigDecimal.ZERO) > 0
                             && costoUnitario.compareTo(precioVenta) > 0) {
                         throw new IllegalArgumentException(
                                 "El costo por unidad de '" + nombreProd + "' (S/ " + costoUnitario

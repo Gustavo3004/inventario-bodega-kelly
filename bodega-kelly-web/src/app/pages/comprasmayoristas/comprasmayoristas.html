@@ -261,7 +261,7 @@
               </label>
               <label class="cm-escanear">
                 <i class="bi bi-images"></i> Galería
-                <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden (change)="onFotoBoleta($event)" />
+                <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf" hidden (change)="onFotoBoleta($event)" />
               </label>
             </div>
           }
@@ -329,18 +329,51 @@
               <small class="cm-alerta-fila"><i class="bi bi-exclamation-triangle-fill"></i> El costo por unidad sale más caro que el precio de venta: revisa si en realidad es 1 caja/paquete y no 1 unidad suelta</small>
             }
 
+            <div class="cm-modo-toggle" role="group" aria-label="Como cargar la cantidad">
+              <button type="button" [class.activo]="!item.modoPaquete"
+                (click)="$event.stopPropagation(); cambiarModoCantidad(item.uid, false)">Unidad</button>
+              <button type="button" [class.activo]="item.modoPaquete"
+                (click)="$event.stopPropagation(); cambiarModoCantidad(item.uid, true)">Paquete</button>
+            </div>
+
             <div class="cm-draft-nums">
-              <div>
-                <label class="cm-mini-label">Unidades</label>
-                <input
-                  type="number"
-                  inputmode="numeric"
-                  min="0"
-                  step="1"
-                  [ngModel]="item.unidades"
-                  (ngModelChange)="onCambiarUnidades(item.uid, $event)"
-                />
-              </div>
+              @if (!item.modoPaquete) {
+                <div>
+                  <label class="cm-mini-label">Unidades</label>
+                  <input
+                    type="number"
+                    inputmode="numeric"
+                    min="0"
+                    step="1"
+                    [ngModel]="item.unidades"
+                    (ngModelChange)="onCambiarUnidades(item.uid, $event)"
+                  />
+                </div>
+              } @else {
+                <div>
+                  <label class="cm-mini-label">Paquetes × unid.</label>
+                  <div class="cm-paquete-combo">
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      min="0"
+                      step="1"
+                      [ngModel]="item.paquetes"
+                      (ngModelChange)="onCambiarPaquetes(item.uid, $event)"
+                    />
+                    <span>×</span>
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      min="0"
+                      step="1"
+                      [ngModel]="item.unidadesPorPaquete"
+                      (ngModelChange)="onCambiarUnidadesPorPaquete(item.uid, $event)"
+                    />
+                  </div>
+                  <small class="cm-leido">= {{ item.unidades }} unidades</small>
+                </div>
+              }
               <div>
                 <label class="cm-mini-label">Importe (S/)</label>
                 <input
@@ -466,6 +499,10 @@
         </div>
 
         <p class="cm-confirm-texto">{{ confirmacionEliminar()!.mensaje }}</p>
+
+        @if (errorMsg()) {
+          <div class="cm-error">{{ errorMsg() }}</div>
+        }
 
         <div class="cm-modal-actions mt-3">
           <button

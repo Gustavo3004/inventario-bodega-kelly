@@ -54,7 +54,7 @@ class CompraMayoristaServiceTest {
     @Test
     void registrar_sinItems_lanzaExcepcion() {
         CompraMayoristaRequest request = new CompraMayoristaRequest(
-                null, "Distribuidora X", null, null, null, List.of(), null);
+                null, "Distribuidora X", null, null, null, List.of(), null, null);
 
         assertThatThrownBy(() -> compraMayoristaService.registrar(request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -65,7 +65,7 @@ class CompraMayoristaServiceTest {
     void registrar_archivoBoletaConNombreInvalido_lanzaExcepcion() {
         DetalleCompraItemRequest item = new DetalleCompraItemRequest(1L, "Arroz", 5, new BigDecimal("10.00"));
         CompraMayoristaRequest request = new CompraMayoristaRequest(
-                null, "Distribuidora X", null, null, null, List.of(item), "../../etc/passwd");
+                null, "Distribuidora X", null, null, null, List.of(item), "../../etc/passwd", null);
 
         assertThatThrownBy(() -> compraMayoristaService.registrar(request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -80,7 +80,7 @@ class CompraMayoristaServiceTest {
 
         DetalleCompraItemRequest item = new DetalleCompraItemRequest(1L, "Arroz 1kg", 10, new BigDecimal("20.00"));
         CompraMayoristaRequest request = new CompraMayoristaRequest(
-                null, "Distribuidora X", null, null, null, List.of(item), null);
+                null, "Distribuidora X", null, null, null, List.of(item), null, null);
 
         compraMayoristaService.registrar(request);
 

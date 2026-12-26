@@ -14,8 +14,13 @@ import java.util.UUID;
 public class BoletaArchivoService {
 
 
+    // Ruta FIJA (fuera del proyecto, en el home del usuario), NO relativa al directorio
+    // de trabajo del proceso: antes era Path.of("boleta_proveedores"), relativa a donde
+    // se ejecutaba el backend, así que si se arrancaba desde otra carpeta (IDE, terminal,
+    // el .command script, etc.) el backend buscaba/guardaba en un lugar distinto cada vez
+    // y las boletas ya guardadas "desaparecían" (404) aunque siguieran en disco.
     // Fuera de "public": solo se descarga con sesión iniciada.
-    private final Path carpeta = Path.of("boleta_proveedores");
+    private final Path carpeta = Path.of(System.getProperty("user.home"), "BodegaKelly", "boleta_proveedores");
 
     public String guardar(MultipartFile archivo) {
         // El tipo se decide por el contenido real, no por lo que declare el navegador.
