@@ -164,6 +164,7 @@
 .inv-nombre { font-weight: 800; line-height: 1.25; white-space: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
 .inv-nombre::-webkit-scrollbar { display: none; }
 .inv-sub { color: var(--gris-texto); font-size: 0.8rem; font-weight: 600; }
+.inv-gramaje { font-size: 0.95rem; font-weight: 800; color: var(--negro); }
 .inv-precio { flex-shrink: 0; padding: 3px 10px; border-radius: 10px; background: var(--verde-hover); color: #fff; text-align: center; white-space: nowrap; }
 .inv-precio small { display: block; font-size: 0.6rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1.2; text-transform: uppercase; }
 .inv-precio strong { display: block; font-size: 1.1rem; font-weight: 900; line-height: 1.2; }
@@ -446,3 +447,36 @@
 .paginador button:disabled { opacity: 0.35; }
 
 .cat-boton:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* --- Mejoras de diseño del formulario de agregar/editar producto --- */
+
+/* El precio de venta es el número más importante del formulario: le damos
+   el mismo lenguaje visual verde que ya usa la tarjeta de la lista (.inv-precio). */
+.precio-venta-input {
+  border-color: var(--verde-bg) !important;
+  background: #f0fdf4 !important;
+  color: var(--verde-hover) !important;
+  font-size: 1.2rem !important;
+  font-weight: 900 !important;
+}
+.precio-venta-input:focus {
+  border-color: var(--verde-hover) !important;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.18) !important;
+}
+
+/* Separador discreto entre la sección "qué es el producto" y "precio y stock". */
+.form-seccion-titulo {
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b7280;
+  margin: 18px 0 10px;
+  padding-top: 14px;
+  border-top: 1px dashed #d1d5db;
+}
+
+/* Ganancia estimada: color según qué tan sana es la ganancia. */
+.ganancia-buena { background: #dcfce7 !important; border-color: #16a34a !important; color: #166534 !important; }
+.ganancia-ajustada { background: #fef3c7 !important; border-color: #d97706 !important; color: #92400e !important; }
+.ganancia-mala { background: #fee2e2 !important; border-color: #dc2626 !important; color: #991b1b !important; }

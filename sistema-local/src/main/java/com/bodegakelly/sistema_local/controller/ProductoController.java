@@ -10,8 +10,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/productos")
@@ -50,9 +52,6 @@ public class ProductoController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    /** VISOR es de solo lectura y de bajo nivel de confianza para costos: no debe ver
-     * cuánto nos cuesta comprar cada producto ni, por lo tanto, el margen. Se arma una
-     * copia en memoria (nunca se persiste) para no tocar la entidad administrada por JPA. */
     private boolean esVisor() {
         return "VISOR".equals(usuarioActualHelper.obtenerRolRegistrador());
     }
@@ -71,7 +70,6 @@ public class ProductoController {
         copia.setUnidadGramaje(p.getUnidadGramaje());
         copia.setUnidadMedida(p.getUnidadMedida());
         copia.setUnidadesPaquete(p.getUnidadesPaquete());
-        // costoPaquete y costoCompraActual se quedan null a propósito para VISOR.
         copia.setPrecioVentaActual(p.getPrecioVentaActual());
         copia.setStockActual(p.getStockActual());
         copia.setStockMinimo(p.getStockMinimo());
@@ -86,11 +84,13 @@ public class ProductoController {
     }
 
     @PostMapping
-    public ResponseEntity<ProductoVariante> crear(@RequestBody ProductoVariante producto) {
-        if (hayNegativos(producto.getPrecioVentaActual(), producto.getCostoCompraActual(),
+    public ResponseEntity<?> crear(@RequestBody ProductoVariante producto) {
+        String camposNegativos = camposNegativos(producto.getPrecioVentaActual(), producto.getCostoCompraActual(),
                 producto.getCostoPaquete(), producto.getPrecioVentaPaquete(), producto.getStockActual(),
-                producto.getStockMinimo(), producto.getCantidadGramaje())) {
-            return ResponseEntity.badRequest().build();
+                producto.getStockMinimo(), producto.getCantidadGramaje());
+        if (!camposNegativos.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Estos valores no pueden ser negativos: " + camposNegativos + "."));
         }
         producto.setId(null);
         if (producto.getActivo() == null) {
@@ -103,16 +103,22 @@ public class ProductoController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<ProductoVariante> actualizar(@PathVariable Long id, @RequestBody ProductoVariante detalles) {
-        if (hayNegativos(detalles.getPrecioVentaActual(), detalles.getCostoCompraActual(),
+    public ResponseEntity<?> actualizar(@PathVariable Long id, @RequestBody ProductoVariante detalles) {
+        String camposNegativos = camposNegativos(detalles.getPrecioVentaActual(), detalles.getCostoCompraActual(),
                 detalles.getCostoPaquete(), detalles.getPrecioVentaPaquete(), detalles.getStockActual(),
-                detalles.getStockMinimo(), detalles.getCantidadGramaje())) {
-            return ResponseEntity.badRequest().build();
+                detalles.getStockMinimo(), detalles.getCantidadGramaje());
+        if (!camposNegativos.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", "Estos valores no pueden ser negativos: " + camposNegativos + "."));
         }
         return productoRepository.findById(id).map(producto -> {
-            if (detalles.getNombre() != null && !detalles.getNombre().isBlank()) {
-                producto.setNombre(detalles.getNombre().trim());
-            }
+            // El nombre ahora SÍ se puede dejar vacío a propósito (cuando una
+            // presentación no tiene nada propio más allá de su plantilla y su
+            // volumen): igual que marca y código de barras, este endpoint
+            // siempre recibe el objeto completo, así que un valor vacío aquí
+            // significa "el usuario lo dejó vacío a propósito", no "no tocó
+            // este campo".
+            producto.setNombre(detalles.getNombre() != null ? detalles.getNombre().trim() : "");
             // Código de barras y marca son opcionales y SÍ se pueden dejar vacíos:
             // este endpoint siempre recibe el objeto completo desde el frontend (nunca
             // un parche parcial), así que un valor null aquí significa "el usuario lo
@@ -134,8 +140,7 @@ public class ProductoController {
             if (detalles.getCostoPaquete() != null) {
                 producto.setCostoPaquete(detalles.getCostoPaquete());
             }
-            // Precio de venta por paquete: opcional y se puede dejar vacío (igual que
-            // código de barras/marca) para dejar de vender el paquete completo.
+            
             producto.setPrecioVentaPaquete(detalles.getPrecioVentaPaquete());
             if (detalles.getCostoCompraActual() != null) {
                 producto.setCostoCompraActual(detalles.getCostoCompraActual());
@@ -186,20 +191,36 @@ public class ProductoController {
         }).orElse(ResponseEntity.notFound().build());
     }
 
+
     private static boolean hayNegativos(BigDecimal... valores) {
         for (BigDecimal valor : valores) {
-            if (valor != null && valor.signum() < 0) return true;
+            if (valor != null && valor.signum() < 0) {
+                return true;
+            }
         }
         return false;
+    }
+
+    private static String camposNegativos(BigDecimal precioVenta, BigDecimal costo, BigDecimal costoPaquete,
+            BigDecimal precioVentaPaquete, BigDecimal stock, BigDecimal stockMinimo, BigDecimal cantidadGramaje) {
+        LinkedHashMap<String, BigDecimal> valores = new LinkedHashMap<>();
+        valores.put("precio de venta", precioVenta);
+        valores.put("costo", costo);
+        valores.put("costo del paquete", costoPaquete);
+        valores.put("precio de venta del paquete", precioVentaPaquete);
+        valores.put("stock", stock);
+        valores.put("stock mínimo", stockMinimo);
+        valores.put("contenido (gramaje)", cantidadGramaje);
+        return valores.entrySet().stream()
+                .filter(e -> e.getValue() != null && e.getValue().signum() < 0)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.joining(", "));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
         return productoRepository.findById(id).map(producto -> {
             producto.setActivo(false);
-            // Se libera el código de barras: es borrado lógico (activo=false), pero el
-            // producto sigue existiendo en la base. Si no se limpia, ese código queda
-            // "ocupado" para siempre y no se puede reusar en un producto nuevo.
             producto.setCodigoBarras(null);
             producto.setFechaActualizacion(LocalDateTime.now());
             productoRepository.save(producto);

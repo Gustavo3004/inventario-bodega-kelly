@@ -150,7 +150,7 @@
         <ng-container *ngIf="obtenerRutaImagenReal(prod) as rutaImg; else sinImagen">
           <img
             [src]="rutaImg"
-            [alt]="prod.nombre"
+            [alt]="nombreCompleto(prod)"
             class="prod-img"
             loading="lazy"
             decoding="async"
@@ -165,7 +165,7 @@
       </div>
 
       <div class="prod-body">
-        <div class="prod-nombre">{{ prod.nombre }}</div>
+        <div class="prod-nombre">{{ nombreCompleto(prod) }}</div>
         <div class="prod-precio-fila">
           <div class="prod-precio">S/ {{ prod.precioVentaActual | number:'1.2-2' }}</div>
           <small class="prod-aviso" [class.bajo]="(prod.stockActual ?? 0) <= (prod.stockMinimo ?? 5)" [class.agotado]="(prod.stockActual ?? 0) <= 0">
@@ -255,7 +255,7 @@
         <div *ngFor="let item of carrito; trackBy: trackByItemProductoId" class="carrito-item">
           <div class="carrito-item-info">
             <div class="ct-nombre">
-              {{ item.producto.nombre }}
+              {{ nombreCompleto(item.producto) }}
               <small *ngIf="item.esPaquete" class="text-muted">&nbsp;(paquete x{{ item.producto.unidadesPaquete }})</small>
             </div>
             <div class="ct-precio">

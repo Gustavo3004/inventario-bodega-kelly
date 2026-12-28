@@ -95,11 +95,11 @@
 
   <p class="inv-conteo">{{ productosFiltrados.length }} producto(s)</p>
 
-  <ng-template #filaProducto let-p="p">
+  <ng-template #filaProducto let-p="p" let-enGrupo="enGrupo">
     <div class="inv-fila">
       <div class="inv-datos">
-        <div class="inv-nombre">{{ p.nombre }}</div>
-        <div class="inv-sub">{{ p.categoria?.nombre || 'Sin categoría' }}<ng-container *ngIf="p.marca?.nombre"> · {{ p.marca.nombre }}</ng-container><ng-container *ngIf="p.cantidadGramaje"> · {{ p.cantidadGramaje }}{{ p.unidadGramaje || '' | lowercase }}</ng-container></div>
+        <div class="inv-nombre">{{ nombreCompleto(p) }}</div>
+        <div class="inv-sub" *ngIf="!enGrupo">{{ p.categoria?.nombre || 'Sin categoría' }}<ng-container *ngIf="p.marca?.nombre"> · {{ p.marca.nombre }}</ng-container></div>
       </div>
       <div class="inv-precio">
         <small>Venta</small>
@@ -122,7 +122,7 @@
     <ng-container *ngFor="let item of itemsVisibles; trackBy: trackByItemAgrupado">
 
       <article *ngIf="item.tipo === 'simple'" class="inv-item">
-        <ng-container *ngTemplateOutlet="filaProducto; context: { p: item.producto }"></ng-container>
+        <ng-container *ngTemplateOutlet="filaProducto; context: { p: item.producto, enGrupo: false }"></ng-container>
       </article>
 
       <article *ngIf="item.tipo === 'grupo'" class="inv-item inv-grupo" [class.abierto]="gruposExpandidos.has(item.plantilla.id)">
@@ -139,7 +139,7 @@
         </button>
         <div class="inv-grupo-variantes" *ngIf="gruposExpandidos.has(item.plantilla.id)">
           <div class="inv-grupo-variante" *ngFor="let p of item.variantes; trackBy: trackByProductoId">
-            <ng-container *ngTemplateOutlet="filaProducto; context: { p: p }"></ng-container>
+            <ng-container *ngTemplateOutlet="filaProducto; context: { p: p, enGrupo: true }"></ng-container>
           </div>
         </div>
       </article>
@@ -173,18 +173,6 @@
       </div>
 
       <div class="modal-body-custom">
-        <div class="mb-3">
-          <label class="form-label fw-semibold small mb-1">Nombre del producto *</label>
-          <input
-            #inputNombreNuevo
-            type="text"
-            class="form-control inv-input"
-            required
-            [(ngModel)]="formNuevo.nombre"
-            (keyup.enter)="crearNuevoProducto(false)"
-          />
-        </div>
-
         <div class="row g-2 mb-3">
           <div class="col-12 col-sm-6">
             <label class="form-label fw-semibold small mb-1">Categoría *</label>
@@ -241,15 +229,15 @@
                       <i class="bi bi-x-lg"></i>
                     </button>
                   </div>
-                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.marcaId === null" (click)="elegirMarcaNuevo(null)">-- Sin marca --</button>
-                  <button type="button" class="cat-opcion" *ngFor="let m of marcasFiltradasNuevo" [class.activa]="formNuevo.marcaId === m.id" (click)="elegirMarcaNuevo(m.id)">{{ m.nombre }}</button>
-                  <p class="cat-sin-resultados" *ngIf="filtroMarcaNuevo && marcasFiltradasNuevo.length === 0">Sin resultados</p>
                   <div class="cat-nueva-marca">
                     <input type="text" placeholder="Nueva marca..." [(ngModel)]="nombreMarcaNuevaInput" (keydown.enter)="crearMarcaRapida('nuevo')" (click)="$event.stopPropagation()" />
                     <button type="button" [disabled]="!nombreMarcaNuevaInput.trim() || guardandoMarcaNueva" (click)="crearMarcaRapida('nuevo')">
                       <i class="bi bi-plus-lg"></i>
                     </button>
                   </div>
+                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.marcaId === null" (click)="elegirMarcaNuevo(null)">-- Sin marca --</button>
+                  <button type="button" class="cat-opcion" *ngFor="let m of marcasFiltradasNuevo" [class.activa]="formNuevo.marcaId === m.id" (click)="elegirMarcaNuevo(m.id)">{{ m.nombre }}</button>
+                  <p class="cat-sin-resultados" *ngIf="filtroMarcaNuevo && marcasFiltradasNuevo.length === 0">Sin resultados</p>
                 </div>
               </ng-container>
             </div>
@@ -275,19 +263,32 @@
                       <i class="bi bi-x-lg"></i>
                     </button>
                   </div>
-                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.productoBaseId === null" (click)="elegirProductoBaseNuevo(null)">-- Sin plantilla --</button>
-                  <button type="button" class="cat-opcion" *ngFor="let pb of productosBaseFiltradosNuevo" [class.activa]="formNuevo.productoBaseId === pb.id" (click)="elegirProductoBaseNuevo(pb.id)">{{ pb.nombreBase }}</button>
-                  <p class="cat-sin-resultados" *ngIf="filtroProductoBaseNuevo && productosBaseFiltradosNuevo.length === 0">Sin resultados</p>
                   <div class="cat-nueva-marca">
                     <input type="text" placeholder="Nueva plantilla..." [(ngModel)]="nombreProductoBaseNuevaInput" (keydown.enter)="crearProductoBaseRapida('nuevo')" (click)="$event.stopPropagation()" />
                     <button type="button" [disabled]="!nombreProductoBaseNuevaInput.trim() || guardandoProductoBaseNueva" (click)="crearProductoBaseRapida('nuevo')">
                       <i class="bi bi-plus-lg"></i>
                     </button>
                   </div>
+                  <button type="button" class="cat-opcion" [class.activa]="formNuevo.productoBaseId === null" (click)="elegirProductoBaseNuevo(null)">-- Sin plantilla --</button>
+                  <button type="button" class="cat-opcion" *ngFor="let pb of productosBaseFiltradosNuevo" [class.activa]="formNuevo.productoBaseId === pb.id" (click)="elegirProductoBaseNuevo(pb.id)">{{ pb.nombreBase }}</button>
+                  <p class="cat-sin-resultados" *ngIf="filtroProductoBaseNuevo && productosBaseFiltradosNuevo.length === 0">Sin resultados</p>
                 </div>
               </ng-container>
             </div>
           </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold small mb-1">{{ formNuevo.productoBaseId ? 'Detalle de esta presentación (opcional)' : 'Nombre del producto *' }}</label>
+          <input
+            #inputNombreNuevo
+            type="text"
+            class="form-control inv-input"
+            [placeholder]="formNuevo.productoBaseId ? 'Ej: Gordita, Pirañita — déjalo vacío si no tiene nada especial' : ''"
+            [(ngModel)]="formNuevo.nombre"
+            (keyup.enter)="crearNuevoProducto(false)"
+          />
+          <small class="text-muted d-block mt-1" *ngIf="vistaPreviaNombreNuevo">Así se verá: <strong>{{ vistaPreviaNombreNuevo }}</strong></small>
         </div>
 
         <div class="row g-2 mb-3">
@@ -412,6 +413,8 @@
           </div>
         </div>
 
+        <div class="form-seccion-titulo">Precio y stock</div>
+
         <div class="row g-2 align-items-end">
           <div class="col-12 col-sm-4">
             <label class="form-label fw-semibold small mb-1">Costo c/u (S/) *</label>
@@ -430,14 +433,17 @@
               type="text"
               inputmode="decimal"
               required
-              class="form-control inv-input"
+              class="form-control inv-input precio-venta-input"
               [(ngModel)]="precioVentaNuevoTexto"
               (ngModelChange)="cdr.detectChanges()"
               (blur)="onBlurPrecioVentaNuevo()"
             />
           </div>
           <div class="col-6 col-sm-4">
-            <label class="form-label fw-semibold small mb-1">Stock inicial *</label>
+            <label class="form-label fw-semibold small mb-1 d-flex align-items-center gap-1 flex-wrap">
+              <span>Stock inicial *</span>
+              <span class="stock-pill" *ngIf="textoAlertaStock(formNuevo.stockActual, formNuevo.stockMinimo)" [ngClass]="obtenerClaseStock(formNuevo.stockActual, formNuevo.stockMinimo)">{{ textoAlertaStock(formNuevo.stockActual, formNuevo.stockMinimo) }}</span>
+            </label>
             <input
               type="number"
               step="1"
@@ -449,7 +455,7 @@
           </div>
         </div>
 
-        <div class="ganancia-box d-flex align-items-center justify-content-between px-3 py-2 rounded-3 mt-3">
+        <div class="ganancia-box d-flex align-items-center justify-content-between px-3 py-2 rounded-3 mt-3" [ngClass]="claseGanancia(gananciaUnitariaNuevo, formNuevo.costoCompraActual)">
           <span class="small fw-semibold">Ganancia estimada por unidad</span>
           <strong class="fs-6">
             S/ {{ formatearDosDecimales(gananciaUnitariaNuevo) }}
@@ -484,16 +490,6 @@
 
       <div class="modal-body-custom">
         <div class="mb-3">
-          <label class="form-label fw-semibold small mb-1">Nombre del producto *</label>
-          <input
-            type="text"
-            class="form-control inv-input"
-            required
-            [(ngModel)]="formEdicion.nombre"
-          />
-        </div>
-
-        <div class="mb-3">
           <label class="form-label fw-semibold small mb-1">
             Categoría <span class="text-muted fw-normal">(no editable; elimina el producto si deseas cambiarla)</span>
           </label>
@@ -524,15 +520,15 @@
                     <i class="bi bi-x-lg"></i>
                   </button>
                 </div>
-                <button type="button" class="cat-opcion" [class.activa]="formEdicion.marcaId === null" (click)="elegirMarcaEdit(null)">-- Sin marca --</button>
-                <button type="button" class="cat-opcion" *ngFor="let m of marcasFiltradasEdit" [class.activa]="formEdicion.marcaId === m.id" (click)="elegirMarcaEdit(m.id)">{{ m.nombre }}</button>
-                <p class="cat-sin-resultados" *ngIf="filtroMarcaEdit && marcasFiltradasEdit.length === 0">Sin resultados</p>
                 <div class="cat-nueva-marca">
                   <input type="text" placeholder="Nueva marca..." [(ngModel)]="nombreMarcaNuevaInput" (keydown.enter)="crearMarcaRapida('edit')" (click)="$event.stopPropagation()" />
                   <button type="button" [disabled]="!nombreMarcaNuevaInput.trim() || guardandoMarcaNueva" (click)="crearMarcaRapida('edit')">
                     <i class="bi bi-plus-lg"></i>
                   </button>
                 </div>
+                <button type="button" class="cat-opcion" [class.activa]="formEdicion.marcaId === null" (click)="elegirMarcaEdit(null)">-- Sin marca --</button>
+                <button type="button" class="cat-opcion" *ngFor="let m of marcasFiltradasEdit" [class.activa]="formEdicion.marcaId === m.id" (click)="elegirMarcaEdit(m.id)">{{ m.nombre }}</button>
+                <p class="cat-sin-resultados" *ngIf="filtroMarcaEdit && marcasFiltradasEdit.length === 0">Sin resultados</p>
               </div>
             </ng-container>
           </div>
@@ -556,18 +552,29 @@
                     <i class="bi bi-x-lg"></i>
                   </button>
                 </div>
-                <button type="button" class="cat-opcion" [class.activa]="formEdicion.productoBaseId === null" (click)="elegirProductoBaseEdit(null)">-- Sin plantilla --</button>
-                <button type="button" class="cat-opcion" *ngFor="let pb of productosBaseFiltradosEdit" [class.activa]="formEdicion.productoBaseId === pb.id" (click)="elegirProductoBaseEdit(pb.id)">{{ pb.nombreBase }}</button>
-                <p class="cat-sin-resultados" *ngIf="filtroProductoBaseEdit && productosBaseFiltradosEdit.length === 0">Sin resultados</p>
                 <div class="cat-nueva-marca">
                   <input type="text" placeholder="Nueva plantilla..." [(ngModel)]="nombreProductoBaseNuevaInput" (keydown.enter)="crearProductoBaseRapida('edit')" (click)="$event.stopPropagation()" />
                   <button type="button" [disabled]="!nombreProductoBaseNuevaInput.trim() || guardandoProductoBaseNueva" (click)="crearProductoBaseRapida('edit')">
                     <i class="bi bi-plus-lg"></i>
                   </button>
                 </div>
+                <button type="button" class="cat-opcion" [class.activa]="formEdicion.productoBaseId === null" (click)="elegirProductoBaseEdit(null)">-- Sin plantilla --</button>
+                <button type="button" class="cat-opcion" *ngFor="let pb of productosBaseFiltradosEdit" [class.activa]="formEdicion.productoBaseId === pb.id" (click)="elegirProductoBaseEdit(pb.id)">{{ pb.nombreBase }}</button>
+                <p class="cat-sin-resultados" *ngIf="filtroProductoBaseEdit && productosBaseFiltradosEdit.length === 0">Sin resultados</p>
               </div>
             </ng-container>
           </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold small mb-1">{{ formEdicion.productoBaseId ? 'Detalle de esta presentación (opcional)' : 'Nombre del producto *' }}</label>
+          <input
+            type="text"
+            class="form-control inv-input"
+            [placeholder]="formEdicion.productoBaseId ? 'Ej: Gordita, Pirañita — déjalo vacío si no tiene nada especial' : ''"
+            [(ngModel)]="formEdicion.nombre"
+          />
+          <small class="text-muted d-block mt-1" *ngIf="vistaPreviaNombreEdit">Así se verá: <strong>{{ vistaPreviaNombreEdit }}</strong></small>
         </div>
 
         <div class="row g-2 mb-3">
@@ -673,6 +680,8 @@
           </div>
         </div>
 
+        <div class="form-seccion-titulo">Precio y stock</div>
+
         <div class="row g-2 align-items-end">
           <div class="col-12 col-sm-4">
             <label class="form-label fw-semibold small mb-1">Costo c/u (S/) *</label>
@@ -691,14 +700,17 @@
               type="text"
               inputmode="decimal"
               required
-              class="form-control inv-input"
+              class="form-control inv-input precio-venta-input"
               [(ngModel)]="precioVentaEditTexto"
               (ngModelChange)="cdr.detectChanges()"
               (blur)="onBlurPrecioVentaEdit()"
             />
           </div>
           <div class="col-6 col-sm-4">
-            <label class="form-label fw-semibold small mb-1">Stock actual *</label>
+            <label class="form-label fw-semibold small mb-1 d-flex align-items-center gap-1 flex-wrap">
+              <span>Stock actual *</span>
+              <span class="stock-pill" *ngIf="textoAlertaStock(formEdicion.stockActual, productoEditando?.stockMinimo)" [ngClass]="obtenerClaseStock(formEdicion.stockActual, productoEditando?.stockMinimo)">{{ textoAlertaStock(formEdicion.stockActual, productoEditando?.stockMinimo) }}</span>
+            </label>
             <input
               type="number"
               step="1"
@@ -710,7 +722,7 @@
           </div>
         </div>
 
-        <div class="ganancia-box d-flex align-items-center justify-content-between px-3 py-2 rounded-3 mt-3">
+        <div class="ganancia-box d-flex align-items-center justify-content-between px-3 py-2 rounded-3 mt-3" [ngClass]="claseGanancia(gananciaUnitariaEdit, formEdicion.costoCompraActual)">
           <span class="small fw-semibold">Ganancia estimada por unidad</span>
           <strong class="fs-6">
             S/ {{ formatearDosDecimales(gananciaUnitariaEdit) }}

@@ -11,6 +11,7 @@ import { Proveedor, ProveedorService } from '../../services/proveedor.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 import { AuthService } from '../../services/auth.service';
 import { EscanerBarras } from '../../components/escaner-barras/escaner-barras';
+import { nombreCompletoProducto } from '../../shared/producto-nombre.util';
 
 export interface ProductoReferenciaBD {
   id?: number | null;
@@ -415,12 +416,16 @@ export class ComprasMayoristas implements OnInit, OnDestroy {
   }
 
   private mapearProductoReferencia(p: any): ProductoReferenciaBD | null {
+    // nombreCompletoProducto cubre el caso normal (viene del catálogo, con
+    // plantilla/nombre/gramaje armados); los ?? de abajo son fallback para
+    // cuando 'p' no es un ProductoVariante del catálogo sino algo más suelto
+    // (ej. un registro viejo o de otra fuente) que trae el nombre directo.
     const nombre = String(
-      p?.nombre ??
-      p?.nombreProducto ??
-      p?.productoNombre ??
-      p?.titulo ??
-      p?.descripcion ??
+      nombreCompletoProducto(p) ||
+      p?.nombreProducto ||
+      p?.productoNombre ||
+      p?.titulo ||
+      p?.descripcion ||
       ''
     ).trim();
 

@@ -10,6 +10,7 @@ import {
 import { CarritoStateService } from '../../services/carrito-state.service';
 import { EscanerBarras } from '../../components/escaner-barras/escaner-barras';
 import { TiempoRealService } from '../../services/tiempo-real.service';
+import { nombreCompletoProducto, textoBusquedaProducto, formatearUnidadGramaje } from '../../shared/producto-nombre.util';
 
 @Component({
   selector: 'app-vender',
@@ -384,8 +385,8 @@ export class Vender implements OnInit, OnDestroy {
   obtenerEstiloPlaceholder(prod: any): { icono: string; bg: string; color: string } {
     const subNombre = prod?.categoria?.nombre || '';
     const padreNombre = prod?.categoria?.categoriaPadre?.nombre || '';
-    const texto = this.normalizarTexto(`${padreNombre} ${subNombre} ${prod?.nombre || ''}`);
-    const icono = this.obtenerIconoCategoria(subNombre || padreNombre || prod?.nombre || '');
+    const texto = this.normalizarTexto(`${padreNombre} ${subNombre} ${nombreCompletoProducto(prod)}`);
+    const icono = this.obtenerIconoCategoria(subNombre || padreNombre || nombreCompletoProducto(prod));
 
     if (texto.includes('energizante')) return { icono, bg: '#18181b', color: '#4ade80' };
     if (texto.includes('agua')) return { icono, bg: '#e0f2fe', color: '#0284c7' };
@@ -523,6 +524,11 @@ export class Vender implements OnInit, OnDestroy {
       .trim();
   }
 
+  // Para el template: nombre completo a mostrar (plantilla + propio + volumen).
+  nombreCompleto(p: any): string {
+    return nombreCompletoProducto(p);
+  }
+
   slugify(texto: string): string {
     return this.normalizarTexto(texto)
       .replace(/[^a-z0-9]+/g, '-')
@@ -531,7 +537,7 @@ export class Vender implements OnInit, OnDestroy {
 
   obtenerSubcarpetaProducto(prod: any): string | null {
     const texto = this.normalizarTexto(
-      `${prod?.categoria?.categoriaPadre?.nombre || ''} ${prod?.categoria?.nombre || ''} ${prod?.nombre || ''}`
+      `${prod?.categoria?.categoriaPadre?.nombre || ''} ${prod?.categoria?.nombre || ''} ${nombreCompletoProducto(prod)}`
     );
 
     if (texto.includes('agua')) return 'aguas';
@@ -561,7 +567,7 @@ export class Vender implements OnInit, OnDestroy {
       rutas.push(prod.imagenUrl);
     }
 
-    const slug = this.slugify(prod?.nombre || '');
+    const slug = this.slugify(nombreCompletoProducto(prod));
     if (!slug) return rutas;
 
     const carpeta = this.obtenerSubcarpetaProducto(prod);
@@ -667,7 +673,7 @@ export class Vender implements OnInit, OnDestroy {
     return this.productos.filter(p => {
       const nombrePadre = this.resolverNombrePadreDeProducto(p);
       const indiceBusqueda = this.normalizarTexto(
-        `${p.nombre} ${p.categoria?.nombre || ''} ${nombrePadre} ${p.codigoBarras || ''}`
+        `${textoBusquedaProducto(p)} ${p.categoria?.nombre || ''} ${nombrePadre} ${p.codigoBarras || ''}`
       );
 
       if (palabrasBusqueda.length > 0) {
@@ -714,8 +720,10 @@ export class Vender implements OnInit, OnDestroy {
   }
 
   obtenerFormato(prod: any): string {
-    const matchFormato = (prod.nombre || '').match(/(\d+[\.,]?\d*\s*(ml|l|g|kg))/i);
-    return matchFormato ? matchFormato[0].toUpperCase() : (prod.unidadMedida || 'UN');
+    if (prod?.cantidadGramaje) {
+      return `${prod.cantidadGramaje}${formatearUnidadGramaje(prod.unidadGramaje)}`.toUpperCase();
+    }
+    return prod.unidadMedida || 'UN';
   }
 
   cantidadEnCarrito(productoId: number): number {
@@ -753,7 +761,7 @@ export class Vender implements OnInit, OnDestroy {
     const comprometido = this.cantidadTotalEnCarrito(producto.id);
     if (comprometido >= stockDisp) {
       const disponible = Math.max(stockDisp - comprometido, 0);
-      this.mostrarPopupError(`Solo quedan ${disponible} unidad(es) de ${producto.nombre}.`);
+      this.mostrarPopupError(`Solo quedan ${disponible} unidad(es) de ${nombreCompletoProducto(producto)}.`);
       return;
     }
 
@@ -784,7 +792,7 @@ export class Vender implements OnInit, OnDestroy {
     const comprometido = this.cantidadTotalEnCarrito(producto.id);
     if (comprometido + unidPaq > stockDisp) {
       const disponible = Math.max(stockDisp - comprometido, 0);
-      this.mostrarPopupError(`Solo quedan ${disponible} unidad(es) disponibles de ${producto.nombre} (el paquete necesita ${unidPaq}).`);
+      this.mostrarPopupError(`Solo quedan ${disponible} unidad(es) disponibles de ${nombreCompletoProducto(producto)} (el paquete necesita ${unidPaq}).`);
       return;
     }
 

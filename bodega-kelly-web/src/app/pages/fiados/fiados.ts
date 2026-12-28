@@ -10,6 +10,7 @@ import {
 } from '../../services/bodega-api.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 import { AuthService } from '../../services/auth.service';
+import { nombreCompletoProducto, textoBusquedaProducto } from '../../shared/producto-nombre.util';
 
 interface ProductoSugerencia {
   id: number;
@@ -331,10 +332,10 @@ export class Fiados implements OnInit, OnDestroy {
       next: (lista) => {
         const mapeados: ProductoSugerencia[] = (lista || []).map((p: any) => ({
           id: p.id,
-          nombre: String(p.nombre || ''),
+          nombre: nombreCompletoProducto(p),
           precioVentaActual: Number(p.precioVentaActual ?? p.precioVenta ?? 0),
           unidadMedida: p.unidadMedida,
-          busqueda: this.normalizarTexto(String(p.nombre || ''))
+          busqueda: this.normalizarTexto(textoBusquedaProducto(p))
         }));
         this.productos.set(mapeados);
       },

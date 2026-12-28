@@ -40,11 +40,6 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AsyncRequestNotUsableException.class)
     public void manejarClienteDesconectado(AsyncRequestNotUsableException e) {
-        // El cliente (pestana cerrada, SSE cortado, red caida) ya no esta del otro lado
-        // cuando esto se dispara: no hay a quien responderle, e intentar construir y
-        // enviar un ResponseEntity aqui solo provoca otro "broken pipe" y ensucia los
-        // logs como si fuera un error grave. No se hace nada mas: Spring ya sabe que la
-        // respuesta quedo manejada con un metodo void.
         log.debug("Cliente se desconecto antes de recibir la respuesta (ignorado): {}", e.getMessage());
     }
 

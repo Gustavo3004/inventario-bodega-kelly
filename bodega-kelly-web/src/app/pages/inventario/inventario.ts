@@ -6,6 +6,7 @@ import { BodegaApiService } from '../../services/bodega-api.service';
 import { AuthService } from '../../services/auth.service';
 import { TiempoRealService } from '../../services/tiempo-real.service';
 import { EscanerBarras } from '../../components/escaner-barras/escaner-barras';
+import { nombreCompletoProducto, textoBusquedaProducto, formatearUnidadGramaje as formatearUnidadGramajeUtil } from '../../shared/producto-nombre.util';
 
 @Component({
   selector: 'app-inventario',
@@ -185,6 +186,19 @@ export class Inventario implements OnInit, OnDestroy {
 
   formatearDosDecimales(valor: any): string {
     return this.parsearMonto(valor).toFixed(2);
+  }
+
+  // Litros va en mayúscula (L) para no confundirse con una "l" minúscula;
+  // el resto de unidades (ml, g, kg, oz) se ven bien en minúscula.
+  // Delegan a la función compartida (shared/producto-nombre.util.ts) para que
+  // Inventario, Vender, Fiados y Compras a mayoristas arman el nombre
+  // exactamente igual y no se vuelvan a desincronizar.
+  formatearUnidadGramaje(unidad: string | null | undefined): string {
+    return formatearUnidadGramajeUtil(unidad);
+  }
+
+  nombreCompleto(p: any): string {
+    return nombreCompletoProducto(p);
   }
 
   private estadoInicialNuevo(
@@ -434,6 +448,28 @@ export class Inventario implements OnInit, OnDestroy {
     return elegida?.nombreBase ?? '-- Sin plantilla --';
   }
 
+  // Vista previa de cómo va a quedar el nombre final (plantilla + nombre propio
+  // + volumen), igual que se calcula para mostrar en la lista de Inventario.
+  get vistaPreviaNombreNuevo(): string {
+    const elegida = this.productosBase.find(pb => Number(pb.id) === Number(this.formNuevo.productoBaseId));
+    const base = elegida?.nombreBase || '';
+    const nombre = (this.formNuevo.nombre || '').trim();
+    const gramaje = this.formNuevo.cantidadGramaje
+      ? `${this.formNuevo.cantidadGramaje}${this.formatearUnidadGramaje(this.formNuevo.unidadGramaje)}`
+      : '';
+    return [base, nombre, gramaje].filter(Boolean).join(' ').trim();
+  }
+
+  get vistaPreviaNombreEdit(): string {
+    const elegida = this.productosBase.find(pb => Number(pb.id) === Number(this.formEdicion.productoBaseId));
+    const base = elegida?.nombreBase || '';
+    const nombre = (this.formEdicion.nombre || '').trim();
+    const gramaje = this.formEdicion.cantidadGramaje
+      ? `${this.formEdicion.cantidadGramaje}${this.formatearUnidadGramaje(this.formEdicion.unidadGramaje)}`
+      : '';
+    return [base, nombre, gramaje].filter(Boolean).join(' ').trim();
+  }
+
   elegirProductoBaseNuevo(id: number | null): void {
     this.formNuevo.productoBaseId = id;
     this.productoBaseNuevoAbierto = false;
@@ -611,7 +647,7 @@ export class Inventario implements OnInit, OnDestroy {
     return this.productos.filter(p => {
       const coincideTexto =
         !texto ||
-        this.normalizarTexto(p.nombre || '').includes(texto) ||
+        this.normalizarTexto(textoBusquedaProducto(p)).includes(texto) ||
         (p.codigoBarras || '').toLowerCase().includes(texto);
 
       const coincideCat =
@@ -628,6 +664,25 @@ export class Inventario implements OnInit, OnDestroy {
     if (cantidad <= 0) return 'stock-cero';
     if (cantidad <= minimo) return 'stock-bajo';
     return 'stock-alto';
+  }
+
+  // Texto corto de alerta de stock para mostrar junto al campo de stock en los
+  // formularios de agregar/editar (vacío = no hace falta avisar nada).
+  textoAlertaStock(stock: any, stockMinimo: any = 5): string {
+    const cantidad = Number(stock ?? 0);
+    const minimo = Number(stockMinimo ?? 5);
+    if (cantidad <= 0) return 'Agotado';
+    if (cantidad <= minimo) return 'Stock bajo';
+    return '';
+  }
+
+  // Clase de color para la caja de "Ganancia estimada": verde si el margen es
+  // sano, ámbar si es muy ajustado, rojo si se vendería a pérdida o sin ganar.
+  claseGanancia(ganancia: number, costo: number): string {
+    const costoNum = Number(costo ?? 0);
+    if (ganancia <= 0) return 'ganancia-mala';
+    if (costoNum > 0 && ganancia / costoNum < 0.10) return 'ganancia-ajustada';
+    return 'ganancia-buena';
   }
 
   recalcularCostoDesdePaqueteNuevo(): void {
@@ -865,8 +920,8 @@ export class Inventario implements OnInit, OnDestroy {
     const unidadActual = (this.formNuevo.unidadMedida || '').trim();
     const codigoLimpio = (this.formNuevo.codigoBarras || '').trim();
 
-    if (nombreLimpio.length < 2) {
-      this.mostrarError('Ingresa un nombre válido para el producto (mínimo 2 caracteres).');
+    if (!this.formNuevo.productoBaseId && nombreLimpio.length < 2) {
+      this.mostrarError('Ingresa un nombre válido para el producto (mínimo 2 caracteres), o elige una plantilla.');
       return;
     }
     if (!this.formNuevo.categoriaPadreId) {
@@ -947,7 +1002,7 @@ export class Inventario implements OnInit, OnDestroy {
         this.guardandoNuevo = false;
         this.ultimaRecargaManual = Date.now();
         this.cargarDatos(true);
-        this.mostrarExito(`"${nombreLimpio}" agregado`);
+        this.mostrarExito(`"${this.vistaPreviaNombreNuevo || nombreLimpio}" agregado`);
 
         if (seguirAgregando) {
           this.formNuevo = this.estadoInicialNuevo(padreActual, subActual, unidadActual, this.formNuevo.marcaId, this.formNuevo.productoBaseId);
@@ -1058,8 +1113,8 @@ export class Inventario implements OnInit, OnDestroy {
     const stockRaw = this.formEdicion.stockActual;
     const stockNum = stockRaw === null || stockRaw === undefined || String(stockRaw).trim() === '' ? NaN : Number(stockRaw);
 
-    if (nombreLimpio.length < 2) {
-      this.mostrarError('Ingresa un nombre válido para el producto (mínimo 2 caracteres).');
+    if (!this.formEdicion.productoBaseId && nombreLimpio.length < 2) {
+      this.mostrarError('Ingresa un nombre válido para el producto (mínimo 2 caracteres), o elige una plantilla.');
       return;
     }
     if (!Number.isInteger(unidPaq) || unidPaq < 1) {
